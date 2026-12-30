@@ -1,73 +1,37 @@
-"use client";
-import { useRef, useState } from "react";
+import Link from "next/link";
 
-export default function Home() {
-  const [lyrics, setLyrics] = useState("");
-  const [genre, setGenre] = useState("Bongo Flava");
-  const [recording, setRecording] = useState(false);
-  const [audioUrl, setAudioUrl] = useState("");
-  const recorderRef = useRef(null);
-  const chunksRef = useRef([]);
+const pages = [
+  {
+    title: "Tengeneza Wimbo",
+    desc: "Tengeneza wimbo wa Sayuni kwa AI",
+    href: "/song",
+    icon: "🎵",
+  },
+  {
+    title: "Sayuni Call",
+    desc: "Ongea, itafsiriwe kwa sauti yako",
+    href: "/call",
+    icon: "📞",
+  },
+];
 
-  async function start() {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const rec = new MediaRecorder(stream);
-    chunksRef.current = [];
-    rec.ondataavailable = (e) => chunksRef.current.push(e.data);
-    rec.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-      setAudioUrl(URL.createObjectURL(blob));
-      stream.getTracks().forEach((t) => t.stop());
-    };
-    recorderRef.current = rec;
-    rec.start();
-    setRecording(true);
-  }
-
-  function stop() {
-    recorderRef.current.stop();
-    setRecording(false);
-  }
-
+export default function HomePage() {
   return (
-    <main style={{ padding: "40px 20px", maxWidth: "600px", margin: "0 auto", textAlign: "center" }}>
-      <h1 style={{ fontSize: "42px" }}>SAYUNI VOICE</h1>
-      <p style={{ color: "#cccccc" }}>Tengeneza wimbo kwa sauti yako mwenyewe</p>
+    <main style={{ minHeight: "100vh", background: "#0f172a", color: "white", padding: "24px", fontFamily: "sans-serif" }}>
+      <h1 style={{ textAlign: "center", fontSize: "32px", marginBottom: "8px" }}>Sauti ya Sayuni</h1>
+      <p style={{ textAlign: "center", color: "#94a3b8", marginBottom: "32px" }}>Chagua unachotaka kufanya</p>
 
-      <textarea
-        value={lyrics}
-        onChange={(e) => setLyrics(e.target.value)}
-        placeholder="Andika mashairi yako hapa..."
-        rows={6}
-        style={{ width: "100%", padding: "15px", borderRadius: "12px", fontSize: "16px", marginTop: "25px" }}
-      />
-
-      <select
-        value={genre}
-        onChange={(e) => setGenre(e.target.value)}
-        style={{ width: "100%", padding: "15px", borderRadius: "12px", fontSize: "16px", marginTop: "15px" }}
-      >
-        <option>Bongo Flava</option>
-        <option>Singeli</option>
-        <option>Gospel</option>
-        <option>Taarab</option>
-        <option>Hip Hop</option>
-      </select>
-
-      <button
-        onClick={recording ? stop : start}
-        style={{ width: "100%", padding: "18px", borderRadius: "12px", fontSize: "18px", marginTop: "20px", background: recording ? "#e53935" : "#00c853", color: "white", border: "none" }}
-      >
-        {recording ? "⏹ Simamisha Kurekodi" : "🎤 Rekodi Sauti Yako"}
-      </button>
-
-      {audioUrl && (
-        <div style={{ marginTop: "25px" }}>
-          <p>Sikiliza sauti yako:</p>
-          <audio controls src={audioUrl} style={{ width: "100%" }} />
-          <p style={{ color: "#888888" }}>Mtindo: {genre}</p>
-        </div>
-      )}
+      <div style={{ display: "grid", gap: "16px", maxWidth: "500px", margin: "0 auto" }}>
+        {pages.map((p) => (
+          <Link key={p.href} href={p.href} style={{ textDecoration: "none", color: "white", background: "#1e293b", border: "1px solid #334155", borderRadius: "16px", padding: "20px", display: "flex", alignItems: "center", gap: "16px" }}>
+            <span style={{ fontSize: "36px" }}>{p.icon}</span>
+            <span>
+              <strong style={{ display: "block", fontSize: "20px" }}>{p.title}</strong>
+              <small style={{ color: "#94a3b8" }}>{p.desc}</small>
+            </span>
+          </Link>
+        ))}
+      </div>
     </main>
   );
 }
