@@ -1,6 +1,29 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
+const LANGS = [
+  ["sw","Kiswahili"],["en","English"],["fr","Français"],["es","Español"],
+  ["pt","Português"],["ar","العربية"],["de","Deutsch"],["it","Italiano"],
+  ["hi","हिन्दी"],["zh","中文"],["ja","日本語"],["ko","한국어"],
+  ["ru","Русский"],["tr","Türkçe"],["nl","Nederlands"],["id","Bahasa Indonesia"],
+  ["ur","اردو"],["bn","বাংলা"],["fa","فارسی"],["pl","Polski"],
+  ["uk","Українська"],["vi","Tiếng Việt"],["th","ไทย"],["ms","Bahasa Melayu"],
+  ["fil","Filipino"],["ha","Hausa"],["yo","Yorùbá"],["ig","Igbo"],
+  ["am","አማርኛ"],["so","Soomaali"],["zu","isiZulu"],["af","Afrikaans"],
+  ["sv","Svenska"],["no","Norsk"],["da","Dansk"],["fi","Suomi"],
+  ["el","Ελληνικά"],["he","עברית"],["ro","Română"],["cs","Čeština"],
+  ["hu","Magyar"],["bg","Български"],["hr","Hrvatski"],["sr","Српски"],
+  ["sk","Slovenčina"],["sl","Slovenščina"],["lt","Lietuvių"],["lv","Latviešu"],
+  ["et","Eesti"],["ta","தமிழ்"],["te","తెలుగు"],["ml","മലയാളം"],
+  ["kn","ಕನ್ನಡ"],["mr","मराठी"],["gu","ગુજરાતી"],["pa","ਪੰਜਾਬੀ"],
+  ["ne","नेपाली"],["si","සිංහල"],["km","ខ្មែរ"],["lo","ລາວ"],
+  ["my","မြန်မာ"],["ka","ქართული"],["az","Azərbaycan"],["kk","Қазақша"],
+  ["uz","Oʻzbek"],["mn","Монгол"],["ps","پښتو"],["ku","Kurdî"],
+  ["ca","Català"],["eu","Euskara"],["gl","Galego"],["is","Íslenska"],
+  ["ga","Gaeilge"],["cy","Cymraeg"],["mt","Malti"],["sq","Shqip"],
+  ["mk","Македонски"],["bs","Bosanski"],["xh","isiXhosa"],["st","Sesotho"],
+];
+
 export default function RoomPage() {
   const [status, setStatus] = useState("Tayari");
   const [room, setRoom] = useState("");
@@ -21,6 +44,8 @@ export default function RoomPage() {
     const params = new URLSearchParams(window.location.search);
     setRoom(params.get("room") || "");
     setIsHost(params.get("host") === "1");
+    const saved = localStorage.getItem("sayuni-lang");
+    if (saved && LANGS.some(([c]) => c === saved)) setHearLang(saved);
   }, []);
 
   function createRoom() {
@@ -224,9 +249,9 @@ export default function RoomPage() {
         onChange={(e) => setHearLang(e.target.value)}
         style={{ fontSize: 18, padding: 8, marginBottom: 16 }}
       >
-        <option value="sw">Kiswahili</option>
-        <option value="zh">Kichina</option>
-        <option value="en">Kiingereza</option>
+        {LANGS.map(([code, name]) => (
+          <option key={code} value={code}>{name}</option>
+        ))}
       </select>
 
       {isHost && (
