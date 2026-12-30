@@ -10,7 +10,7 @@ const pages = [
   {
     title: "Sayuni Call",
     desc: "Ongea, itafsiriwe kwa sauti yako",
-    href: "/call",
+    href: "/room",
     icon: "📞",
   },
 ];
