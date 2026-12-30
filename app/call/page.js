@@ -2,123 +2,129 @@
 import { useRef, useState } from "react";
 
 export default function CallPage() {
-  const [key, setKey] = useState("");
-  const [target, setTarget] = useState("zh");
   const [status, setStatus] = useState("Tayari");
-  const [running, setRunning] = useState(false);
+  const [connected, setConnected] = useState(false);
   const wsRef = useRef(null);
   const streamRef = useRef(null);
-  const ctxRef = useRef(null);
-  const playCtxRef = useRef(null);
-  const nextTimeRef = useRef(0);
+  const inputCtxRef = useRef(null);
+  const outputCtxRef = useRef(null);
+  const processorRef = useRef(null);
+  const nextPlayRef = useRef(0);
+
+  function floatToBase64(float32) {
+    const buffer = new ArrayBuffer(float32.length * 2);
+    const view = new DataView(buffer);
+    for (let i = 0; i < float32.length; i++) {
+      let s = Math.max(-1, Math.min(1, float32[i]));
+      view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    let binary = "";
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
 
   function playAudio(base64) {
-    const ctx = playCtxRef.current;
-    const raw = atob(base64);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    const pcm = new Int16Array(bytes.buffer);
-    const buffer = ctx.createBuffer(1, pcm.length, 24000);
-    const ch = buffer.getChannelData(0);
-    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.connect(ctx.destination);
-    const start = Math.max(ctx.currentTime, nextTimeRef.current);
-    src.start(start);
-    nextTimeRef.current = start + buffer.duration;
+    const ctx = outputCtxRef.current;
+    if (!ctx) return;
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const samples = new Int16Array(bytes.buffer);
+    const audioBuffer = ctx.createBuffer(1, samples.length, 24000);
+    const channel = audioBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(ctx.destination);
+    const start = Math.max(ctx.currentTime, nextPlayRef.current);
+    source.start(start);
+    nextPlayRef.current = start + audioBuffer.duration;
   }
 
   async function start() {
-    if (!key.trim()) { setStatus("Weka API key kwanza"); return; }
-    setStatus("Inaunganisha...");
-    playCtxRef.current = new AudioContext({ sampleRate: 24000 });
-    nextTimeRef.current = 0;
-    const ws = new WebSocket(
-      "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + key.trim()
-    );
-    wsRef.current = ws;
-    ws.onopen = () => {
-      ws.send(JSON.stringify({
-        setup: {
-          model: "models/gemini-4-live-translate",
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            translationConfig: { targetLanguageCode: target, echoTargetLanguage: false }
-          }
-        }
-      }));
-    };
-    ws.onmessage = async (event) => {
-      const text = event.data instanceof Blob ? await event.data.text() : event.data;
-      const msg = JSON.parse(text);
-      if (msg.setupComplete) { setStatus("Ongea sasa"); beginMic(); }
-      const parts = msg.serverContent?.modelTurn?.parts || [];
-      for (const p of parts) {
-        if (p.inlineData?.data) playAudio(p.inlineData.data);
-      }
-    };
-    ws.onerror = () => setStatus("Imeshindikana, angalia API key");
-    ws.onclose = () => { setRunning(false); setStatus("Imesimama"); };
-    setRunning(true);
-  }
+    try {
+      setStatus("Naomba token...");
+      const tokenRes = await fetch("/api/token", { method: "POST" });
+      const tokenData = await tokenRes.json();
+      if (!tokenRes.ok) throw new Error(JSON.stringify(tokenData));
 
-  async function beginMic() {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
-    const ctx = new AudioContext({ sampleRate: 16000 });
-    ctxRef.current = ctx;
-    const source = ctx.createMediaStreamSource(stream);
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    source.connect(proc);
-    proc.connect(ctx.destination);
-    proc.onaudioprocess = (e) => {
-      if (wsRef.current?.readyState !== 1) return;
-      const input = e.inputBuffer.getChannelData(0);
-      const pcm = new Int16Array(input.length);
-      for (let i = 0; i < input.length; i++) {
-        pcm[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
-      }
-      let binary = "";
-      const bytes = new Uint8Array(pcm.buffer);
-      for (let i = 0; i < bytes.length; i += 8192) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      }
-      wsRef.current.send(JSON.stringify({
-        realtimeInput: { audio: { data: btoa(binary), mimeType: "audio/pcm;rate=16000" } }
-      }));
-    };
+      setStatus("Naomba microphone...");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      outputCtxRef.current = new AudioContext({ sampleRate: 24000 });
+      nextPlayRef.current = 0;
+
+      const url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=" + encodeURIComponent(tokenData.token);
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          setup: {
+            model: "models/gemini-3.1-flash-live-preview",
+            generationConfig: { responseModalities: ["AUDIO"] },
+            systemInstruction: { parts: [{ text: "Wewe ni msaidizi wa sauti. Ongea Kiswahili kifupi na wazi." }] }
+          }
+        }));
+        setStatus("Imeunganishwa, ongea sasa");
+        setConnected(true);
+
+        const inputCtx = new AudioContext({ sampleRate: 16000 });
+        inputCtxRef.current = inputCtx;
+        const source = inputCtx.createMediaStreamSource(stream);
+        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+        processorRef.current = processor;
+        processor.onaudioprocess = (e) => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          const data = floatToBase64(e.inputBuffer.getChannelData(0));
+          ws.send(JSON.stringify({
+            realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } }
+          }));
+        };
+        source.connect(processor);
+        processor.connect(inputCtx.destination);
+      };
+
+      ws.onmessage = async (event) => {
+        const text = typeof event.data === "string" ? event.data : await event.data.text();
+        const msg = JSON.parse(text);
+        const parts = msg.serverContent?.modelTurn?.parts || [];
+        for (const part of parts) {
+          if (part.inlineData?.data) playAudio(part.inlineData.data);
+        }
+      };
+
+      ws.onerror = () => setStatus("Kuna error ya connection");
+      ws.onclose = (e) => {
+        setStatus("Imefungwa: " + e.code + " " + e.reason);
+        setConnected(false);
+      };
+    } catch (err) {
+      setStatus("Error: " + err.message);
+    }
   }
 
   function stop() {
+    processorRef.current?.disconnect();
+    inputCtxRef.current?.close();
+    outputCtxRef.current?.close();
+    streamRef.current?.getTracks().forEach(t => t.stop());
     wsRef.current?.close();
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    ctxRef.current?.close();
-    playCtxRef.current?.close();
-    setRunning(false);
-    setStatus("Imesimama");
+    setConnected(false);
+    setStatus("Imesimamishwa");
   }
 
   return (
-    <main style={{ padding: 24, fontFamily: "sans-serif", maxWidth: 480, margin: "0 auto" }}>
-      <h1>Sayuni Call</h1>
-      <p>Ongea Kiswahili, sikia sauti yako ikiongea lugha nyingine.</p>
-      <input
-        type="password"
-        placeholder="Weka Gemini API key"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-        style={{ width: "100%", padding: 12, marginBottom: 12 }}
-      />
-      <select value={target} onChange={(e) => setTarget(e.target.value)} style={{ width: "100%", padding: 12, marginBottom: 12 }}>
-        <option value="zh">Kichina</option>
-        <option value="sw">Kiswahili</option>
-        <option value="en">Kiingereza</option>
-      </select>
-      {!running
-        ? <button onClick={start} style={{ width: "100%", padding: 16, fontSize: 18 }}>Anza kuongea</button>
-        : <button onClick={stop} style={{ width: "100%", padding: 16, fontSize: 18 }}>Simamisha</button>}
+    <main style={{ padding: 24, fontFamily: "sans-serif" }}>
+      <h1>AI Call</h1>
       <p>{status}</p>
+      {!connected ? (
+        <button onClick={start} style={{ padding: "14px 22px", fontSize: 18 }}>Anza Call</button>
+      ) : (
+        <button onClick={stop} style={{ padding: "14px 22px", fontSize: 18 }}>Simamisha</button>
+      )}
     </main>
   );
 }
