@@ -2,7 +2,7 @@ export async function POST(req) {
   const { text } = await req.json();
 
   const res = await fetch(
-    "https://api.elevenlabs.io/v1/text-to-speech/ezWcjzmShLr2IarIA07u",
+    "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
     {
       method: "POST",
       headers: {
