@@ -7,45 +7,48 @@ export async function POST(req) {
     return Response.json({ error: "Elezea sauti na andika maneno ya kujaribu" }, { status: 400 });
   }
 
-  const jinsiaEn = jinsia === "mwanaume" ? "male" : "female";
-  const umriEn = {
-    "mtoto": "child",
-    "kijana": "young adult",
-    "mtu-mzima": "middle aged",
-    "mzee": "old",
-  }[umri] || "young adult";
+  const m = maelezo.toLowerCase();
+  const nzito = m.includes("bezi") || m.includes("nzito") || m.includes("bass") || m.includes("deep");
+  const laini = m.includes("laini") || m.includes("soft") || m.includes("gospel");
 
-  let text = jaribio.trim();
-  while (text.length < 120) {
-    text += " " + jaribio.trim();
+  let voiceId;
+  if (jinsia === "mwanaume") {
+    if (nzito) voiceId = "nPczCjzI2devNBz1zQrb";       // Brian, bezi nzito
+    else if (umri === "mzee") voiceId = "pqHfZKP75CvOlQylNhV4"; // Bill
+    else if (umri === "mtoto") voiceId = "TX3LPaxmHKxFdv7VOQHJ"; // Liam
+    else voiceId = "JBFqnCBsd6RMkjVDRZzb";              // George
+  } else {
+    if (laini) voiceId = "pFZP5JQG7iQjIQuC4Bku";        // Lily, laini
+    else if (umri === "mzee") voiceId = "XrExE9yKIg1WjnnlVkGX"; // Matilda
+    else if (umri === "mtoto") voiceId = "FGY2WhTYpPnrIDTdsKH5"; // Laura
+    else voiceId = "EXAVITQu4vr4xnSDxMaL";              // Sarah
   }
 
-  const res = await fetch("https://api.elevenlabs.io/v1/text-to-voice/design", {
-    method: "POST",
-    headers: {
-      "xi-api-key": process.env.ELEVENLABS_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      voice_description: `A ${umriEn} ${jinsiaEn} voice. ${maelezo}`,
-      model_id: "eleven_multilingual_ttv_v2",
-      text,
-      auto_generate_text: false,
-    }),
-  });
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`,
+    {
+      method: "POST",
+      headers: {
+        "xi-api-key": process.env.ELEVENLABS_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        text: jaribio,
+        model_id: "eleven_multilingual_v2",
+        voice_settings: {
+          stability: nzito ? 0.8 : 0.5,
+          similarity_boost: 0.8,
+          style: laini ? 0.6 : 0.3,
+        },
+      }),
+    }
+  );
 
   if (!res.ok) {
     return Response.json({ error: await res.text() }, { status: res.status });
   }
 
-  const data = await res.json();
-  const preview = data.previews?.[0];
-
-  if (!preview?.audio_base_64) {
-    return Response.json({ error: "Sauti haikutengenezwa, jaribu tena" }, { status: 500 });
-  }
-
-  const audio = Buffer.from(preview.audio_base_64, "base64");
+  const audio = await res.arrayBuffer();
   return new Response(audio, {
     headers: { "Content-Type": "audio/mpeg" },
   });
