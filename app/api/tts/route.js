@@ -2,14 +2,14 @@ export async function POST(req) {
   const { text, voice } = await req.json();
 
   if (!text?.trim()) {
-    return new Response("Andika maneno kwanza", { status: 400 });
+    return Response.json({ error: "Andika maneno kwanza" }, { status: 400 });
   }
 
   const voices = {
     mwanamke: "EXAVITQu4vr4xnSDxMaL",
     mwanaume: "JBFqnCBsd6RMkjVDRZzb",
-    mtoto: "EXAVITQu4vr4xnSDxMaL",
-    mzee: "JBFqnCBsd6RMkjVDRZzb",
+    mtoto: "FGY2WhTYpPnrIDTdsKH5",
+    mzee: "pqHfZKP75CvOlQylNhV4",
   };
 
   const res = await fetch(
@@ -28,10 +28,11 @@ export async function POST(req) {
   );
 
   if (!res.ok) {
-    return new Response(await res.text(), { status: res.status });
+    return Response.json({ error: await res.text() }, { status: res.status });
   }
 
-  return new Response(res.body, {
+  const audio = await res.arrayBuffer();
+  return new Response(audio, {
     headers: { "Content-Type": "audio/mpeg" },
   });
 }
