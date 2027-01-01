@@ -1,11 +1,16 @@
 package com.sayuni.voice;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -13,11 +18,22 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
+
+    private boolean fromShare = false;
 
     private SharedPreferences prefs() {
         return getSharedPreferences("sayuni", MODE_PRIVATE);
@@ -99,11 +115,133 @@ public class MainActivity extends Activity {
         layout.addView(remove);
 
         TextView hint = new TextView(this);
-        hint.setText("\nKwenye keyboard: 🎨 hubadili mtindo wa batani, ✍️ hubadili mwandiko.");
+        hint.setText("\nKwenye keyboard: 🎨 hubadili mtindo wa batani, ✍️ hubadili mwandiko.\n\n🎙️ Voice note: WhatsApp shikilia voice note, gusa Share, chagua Sayuni Voice.");
         hint.setTextSize(15);
         layout.addView(hint);
 
         setContentView(scroll);
+
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent != null
+                && Intent.ACTION_SEND.equals(intent.getAction())
+                && intent.getType() != null
+                && intent.getType().startsWith("audio/")) {
+
+            Uri audioUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (audioUri != null) {
+                fromShare = true;
+                showLanguageDialog(audioUri);
+            }
+        }
+    }
+
+    private void showLanguageDialog(Uri audioUri) {
+        new AlertDialog.Builder(this)
+            .setTitle("🎙️ Tafsiri voice note")
+            .setItems(new String[]{"Kwenda Kiswahili", "Kwenda English"},
+                (dialog, which) -> translateVoice(audioUri, which == 0 ? "sw" : "en"))
+            .setNegativeButton("Ghairi", (d, w) -> { if (fromShare) finish(); })
+            .setCancelable(false)
+            .show();
+    }
+
+    private void translateVoice(Uri audioUri, String to) {
+        AlertDialog progress = new AlertDialog.Builder(this)
+            .setMessage("Inasikiliza na kutafsiri...")
+            .setCancelable(false)
+            .show();
+
+        new Thread(() -> {
+            try {
+                String base64 = readAudioAsBase64(audioUri);
+
+                JSONObject body = new JSONObject();
+                body.put("audio", base64);
+                body.put("to", to);
+
+                URL url = new URL("https://sayuni-voice.vercel.app/api/voice");
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(30000);
+                conn.setReadTimeout(60000);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                InputStream is = (conn.getResponseCode() == 200)
+                        ? conn.getInputStream() : conn.getErrorStream();
+                String response = readStream(is);
+
+                JSONObject json = new JSONObject(response);
+                String original = json.optString("original", "");
+                String translated = json.optString("translated", response);
+
+                runOnUiThread(() -> {
+                    progress.dismiss();
+                    showResult(original, translated);
+                });
+
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progress.dismiss();
+                    new AlertDialog.Builder(this)
+                        .setTitle("Imeshindikana")
+                        .setMessage(String.valueOf(e.getMessage()))
+                        .setPositiveButton("Sawa", (d, w) -> { if (fromShare) finish(); })
+                        .show();
+                });
+            }
+        }).start();
+    }
+
+    private void showResult(String original, String translated) {
+        new AlertDialog.Builder(this)
+            .setTitle("Tafsiri")
+            .setMessage("Asili:\n" + original + "\n\nTafsiri:\n" + translated)
+            .setPositiveButton("Copy tafsiri", (d, w) -> {
+                ClipboardManager cm =
+                    (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("tafsiri", translated));
+                Toast.makeText(this, "Imecopiwa", Toast.LENGTH_SHORT).show();
+                if (fromShare) finish();
+            })
+            .setNegativeButton("Funga", (d, w) -> { if (fromShare) finish(); })
+            .show();
+    }
+
+    private String readAudioAsBase64(Uri uri) throws Exception {
+        try (InputStream is = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int len;
+            while ((len = is.read(buffer)) != -1) {
+                baos.write(buffer, 0, len);
+            }
+            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        }
+    }
+
+    private String readStream(InputStream is) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+        }
+        return sb.toString();
     }
 
     private String modeLabel() {
