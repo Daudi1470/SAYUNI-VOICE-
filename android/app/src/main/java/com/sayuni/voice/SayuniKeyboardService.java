@@ -3,7 +3,9 @@ package com.sayuni.voice;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.inputmethodservice.InputMethodService;
@@ -11,10 +13,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -33,6 +39,7 @@ public class SayuniKeyboardService extends InputMethodService {
     private boolean shift = false;
     private boolean swToEn = true;
     private Button translateBtn;
+    private View rootView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Button> allKeys = new ArrayList<>();
 
@@ -57,6 +64,7 @@ public class SayuniKeyboardService extends InputMethodService {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(4), dp(6), dp(4), dp(6));
+        rootView = root;
         applyWallpaper(root);
 
         LinearLayout top = new LinearLayout(this);
@@ -67,14 +75,14 @@ public class SayuniKeyboardService extends InputMethodService {
         translateBtn.setOnClickListener(v -> translate());
         top.addView(translateBtn);
 
-        Button dirBtn = key("⇄", 0.7f, 40);
+        Button dirBtn = key("⇄", 0.6f, 40);
         dirBtn.setOnClickListener(v -> {
             swToEn = !swToEn;
             translateBtn.setText(swToEn ? "🌍 SW → EN" : "🌍 EN → SW");
         });
         top.addView(dirBtn);
 
-        Button styleBtn = key("🎨", 0.7f, 40);
+        Button styleBtn = key("🎨", 0.6f, 40);
         styleBtn.setOnClickListener(v -> {
             int s = (prefs().getInt("style", 0) + 1) % 2;
             prefs().edit().putInt("style", s).apply();
@@ -82,13 +90,21 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(styleBtn);
 
-        Button fontBtn = key("✍️", 0.7f, 40);
+        Button fontBtn = key("✍️", 0.6f, 40);
         fontBtn.setOnClickListener(v -> {
             int f = (prefs().getInt("font", 0) + 1) % 4;
             prefs().edit().putInt("font", f).apply();
             applyStyle();
         });
         top.addView(fontBtn);
+
+        Button fxBtn = key("✨", 0.6f, 40);
+        fxBtn.setOnClickListener(v -> {
+            int e = (prefs().getInt("effect", 0) + 1) % 7;
+            prefs().edit().putInt("effect", e).apply();
+            showEffect(fxBtn);
+        });
+        top.addView(fxBtn);
 
         root.addView(top);
 
@@ -155,6 +171,77 @@ public class SayuniKeyboardService extends InputMethodService {
         return root;
     }
 
+    private void showEffect(Button b) {
+        int effect = prefs().getInt("effect", 0);
+        int[] loc = new int[2];
+        b.getLocationOnScreen(loc);
+
+        if (effect == 3) {
+            RippleView rv = new RippleView();
+            PopupWindow pw = new PopupWindow(rv, dp(90), dp(90), false);
+            pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            pw.showAtLocation(rootView, Gravity.NO_GRAVITY,
+                loc[0] + b.getWidth() / 2 - dp(45), loc[1] - dp(70));
+            handler.postDelayed(pw::dismiss, 500);
+            return;
+        }
+
+        String label;
+        if (effect == 0) label = shift ? b.getText().toString().toUpperCase() : b.getText().toString();
+        else if (effect == 1) label = "⭐✨💫";
+        else if (effect == 2) label = "🫧✨🫧";
+        else if (effect == 4) label = "🎉🎊";
+        else if (effect == 5) label = "❤️💖";
+        else label = "⚡⚡";
+
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(effect == 0 ? 34 : 24);
+        tv.setTextColor(Color.WHITE);
+        tv.setGravity(Gravity.CENTER);
+        if (effect == 0) tv.setBackgroundColor(Color.parseColor("#00c853"));
+
+        PopupWindow pw = new PopupWindow(tv, dp(80), dp(64), false);
+        pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        pw.showAtLocation(rootView, Gravity.NO_GRAVITY,
+            loc[0] + b.getWidth() / 2 - dp(40), loc[1] - dp(66));
+
+        tv.setScaleX(0.4f);
+        tv.setScaleY(0.4f);
+        tv.animate().scaleX(1.3f).scaleY(1.3f).translationY(-dp(24)).alpha(0f)
+            .setDuration(450).start();
+        handler.postDelayed(pw::dismiss, 470);
+    }
+
+    private class RippleView extends View {
+        private float radius = 4;
+        private final Paint paint = new Paint();
+
+        RippleView() {
+            super(SayuniKeyboardService.this);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(3));
+            paint.setColor(Color.parseColor("#00e5ff"));
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    radius += dp(4);
+                    invalidate();
+                    if (radius < dp(44)) handler.postDelayed(this, 30);
+                }
+            });
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, paint);
+            paint.setAlpha(120);
+            canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius * 0.65f, paint);
+            paint.setAlpha(255);
+        }
+    }
+
     private void applyWallpaper(LinearLayout root) {
         File file = new File(getFilesDir(), "wallpaper.jpg");
         if (!file.exists()) {
@@ -168,17 +255,27 @@ public class SayuniKeyboardService extends InputMethodService {
         }
         int mode = prefs().getInt("wallMode", 0);
         int alpha = prefs().getInt("wallAlpha", 255);
-        BitmapDrawable d = new BitmapDrawable(getResources(), bmp);
-        d.setAlpha(alpha);
-        if (mode == 0) {
-            d.setGravity(Gravity.FILL);
-        } else if (mode == 1) {
-            d.setGravity(Gravity.CENTER);
-        } else {
-            d.setGravity(Gravity.CENTER);
-            d.setTileModeXY(null, null);
-        }
-        root.setBackground(d);
+        int w = getResources().getDisplayMetrics().widthPixels;
+        int h = dp(320);
+
+        Bitmap canvasBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(canvasBmp);
+        c.drawColor(Color.parseColor("#0f172a"));
+        Paint paint = new Paint();
+        paint.setAlpha(alpha);
+        paint.setFilterBitmap(true);
+
+        float scale;
+        if (mode == 2) scale = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight()) * 0.6f;
+        else if (mode == 1) scale = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+        else scale = Math.max((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
+
+        int dw = (int) (bmp.getWidth() * scale);
+        int dh = (int) (bmp.getHeight() * scale);
+        Bitmap scaled = Bitmap.createScaledBitmap(bmp, dw, dh, true);
+        c.drawBitmap(scaled, (w - dw) / 2f, (h - dh) / 2f, paint);
+
+        root.setBackground(new BitmapDrawable(getResources(), canvasBmp));
     }
 
     private void applyStyle() {
@@ -195,13 +292,9 @@ public class SayuniKeyboardService extends InputMethodService {
         for (Button b : allKeys) {
             b.setTypeface(tf);
             if (b == translateBtn) continue;
-            if (style == 1) {
-                b.setBackgroundColor(Color.TRANSPARENT);
-            } else if (hasWall) {
-                b.setBackgroundColor(Color.argb(140, 30, 41, 59));
-            } else {
-                b.setBackgroundColor(Color.parseColor("#1e293b"));
-            }
+            if (style == 1) b.setBackgroundColor(Color.TRANSPARENT);
+            else if (hasWall) b.setBackgroundColor(Color.argb(140, 30, 41, 59));
+            else b.setBackgroundColor(Color.parseColor("#1e293b"));
         }
     }
 
@@ -220,6 +313,10 @@ public class SayuniKeyboardService extends InputMethodService {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(heightDp), weight);
         p.setMargins(dp(2), dp(2), dp(2), dp(2));
         b.setLayoutParams(p);
+        b.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) showEffect(b);
+            return false;
+        });
         allKeys.add(b);
         return b;
     }
@@ -235,7 +332,6 @@ public class SayuniKeyboardService extends InputMethodService {
         CharSequence before = ic.getTextBeforeCursor(500, 0);
         if (before == null || before.toString().trim().isEmpty()) return;
         String text = before.toString();
-
         translateBtn.setText("⏳ Inatafsiri...");
 
         new Thread(() -> {
