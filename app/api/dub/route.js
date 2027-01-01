@@ -14,6 +14,7 @@ export async function POST(req) {
   body.append("target_lang", to);
   body.append("source_lang", "auto");
   body.append("num_speakers", "1");
+  body.append("watermark", "true");
 
   const headers = { "xi-api-key": process.env.ELEVENLABS_API_KEY };
 
