@@ -15,6 +15,11 @@ export async function POST(req) {
     "mzee": "old",
   }[umri] || "young adult";
 
+  let text = jaribio.trim();
+  while (text.length < 120) {
+    text += " " + jaribio.trim();
+  }
+
   const res = await fetch("https://api.elevenlabs.io/v1/text-to-voice/design", {
     method: "POST",
     headers: {
@@ -24,7 +29,7 @@ export async function POST(req) {
     body: JSON.stringify({
       voice_description: `A ${umriEn} ${jinsiaEn} voice. ${maelezo}`,
       model_id: "eleven_multilingual_ttv_v2",
-      text: jaribio,
+      text,
       auto_generate_text: false,
     }),
   });
