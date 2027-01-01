@@ -26,7 +26,7 @@ export default function SautiChangaPage() {
       const blob = await res.blob();
       setResultUrl(URL.createObjectURL(blob));
     } catch (e) {
-      setError("Sauti Changa bado haijaunganishwa na AI");
+      setError("Error: " + e.message);
     }
     setLoading(false);
   }
@@ -67,7 +67,7 @@ export default function SautiChangaPage() {
           {loading ? "⏳ Inatengeneza sauti..." : "✨ Tengeneza Sauti"}
         </button>
 
-        {error && <p style={{ color: "#ff5252", marginTop: "15px" }}>{error}</p>}
+        {error && <p style={{ color: "#ff5252", marginTop: "15px", wordBreak: "break-word" }}>{error}</p>}
 
         {resultUrl && (
           <div style={{ marginTop: "25px" }}>
