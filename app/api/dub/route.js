@@ -9,50 +9,61 @@ export async function POST(req) {
     return Response.json({ error: "Rekodi au chagua sauti kwanza" }, { status: 400 });
   }
 
-  const body = new FormData();
-  body.append("file", audio, "sauti.webm");
-  body.append("target_lang", to);
-  body.append("source_lang", "auto");
-  body.append("num_speakers", "1");
-  body.append("watermark", "true");
+  const key = process.env.ELEVENLABS_API_KEY;
 
-  const headers = { "xi-api-key": process.env.ELEVENLABS_API_KEY };
+  // 1. Sauti kuwa maandishi
+  const sttBody = new FormData();
+  sttBody.append("file", audio, "sauti.webm");
+  sttBody.append("model_id", "scribe_v1");
 
-  const start = await fetch("https://api.elevenlabs.io/v1/dubbing", {
+  const stt = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
     method: "POST",
-    headers,
-    body,
+    headers: { "xi-api-key": key },
+    body: sttBody,
   });
 
-  if (!start.ok) {
-    return Response.json({ error: await start.text() }, { status: start.status });
+  if (!stt.ok) {
+    return Response.json({ error: await stt.text() }, { status: stt.status });
   }
 
-  const { dubbing_id } = await start.json();
+  const { text, language_code } = await stt.json();
+  const from = (language_code || "sw").slice(0, 2);
 
-  for (let i = 0; i < 25; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const check = await fetch(`https://api.elevenlabs.io/v1/dubbing/${dubbing_id}`, { headers });
-    const data = await check.json();
-    if (data.status === "dubbed") break;
-    if (data.status === "failed") {
-      return Response.json({ error: data.error || "Imeshindwa" }, { status: 500 });
-    }
-    if (i === 24) {
-      return Response.json({ error: "Imechukua muda mrefu, jaribu sauti fupi" }, { status: 504 });
-    }
+  if (!text?.trim()) {
+    return Response.json({ error: "Sauti haikusikika, rekodi tena karibu na simu" }, { status: 400 });
   }
 
-  const res = await fetch(
-    `https://api.elevenlabs.io/v1/dubbing/${dubbing_id}/audio/${to}`,
-    { headers }
+  // 2. Tafsiri maandishi
+  let translated = text;
+  if (from !== to) {
+    const tr = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`
+    );
+    const trData = await tr.json();
+    translated = trData?.responseData?.translatedText || text;
+  }
+
+  // 3. Maandishi kuwa sauti
+  const tts = await fetch(
+    "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+    {
+      method: "POST",
+      headers: {
+        "xi-api-key": key,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        text: translated,
+        model_id: "eleven_multilingual_v2",
+      }),
+    }
   );
 
-  if (!res.ok) {
-    return Response.json({ error: await res.text() }, { status: res.status });
+  if (!tts.ok) {
+    return Response.json({ error: await tts.text() }, { status: tts.status });
   }
 
-  const result = await res.arrayBuffer();
+  const result = await tts.arrayBuffer();
   return new Response(result, {
     headers: { "Content-Type": "audio/mpeg" },
   });
