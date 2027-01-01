@@ -89,25 +89,25 @@ export default function HomePage() {
         </div>
 
         <h1 style={{ textAlign: "center", fontSize: "36px", margin: "28px 0 4px", letterSpacing: "2px" }}>SAYUNI VOICE</h1>
-        <p style={{ textAlign: "center", color: "#d4af37", fontSize: "15px", fontWeight: "bold", letterSpacing: "4px", margin: "0 0 8px", whiteSpace: "nowrap" }}>
+        <p style={{ textAlign: "center", color: "#d4af37", fontSize: "clamp(19px, 5.8vw, 28px)", fontWeight: "900", letterSpacing: "1px", margin: "0 0 8px", whiteSpace: "nowrap" }}>
           SAUTI KUTOKA MJI WA DAUDI
         </p>
         <p style={{ textAlign: "center", color: "#94a3b8" }}>{t[1]}</p>
 
-        {kazi.map(([icon, jina, maelezo, link]) => (
-          <Link key={link} href={link} style={{ textDecoration: "none", color: "white", background: "#1e293b", border: "1px solid #334155", borderRadius: "16px", padding: "18px", display: "flex", alignItems: "center", gap: "16px", marginTop: "14px" }}>
-            <span style={{ fontSize: "34px" }}>{icon}</span>
-            <span>
-              <strong style={{ display: "block", fontSize: "19px" }}>{jina}</strong>
-              <small style={{ color: "#94a3b8" }}>{maelezo}</small>
-            </span>
-          </Link>
-        ))}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginTop: "20px" }}>
+          {kazi.map(([icon, jina, maelezo, link]) => (
+            <Link key={link} href={link} style={{ textAlign: "center", textDecoration: "none", color: "white", background: "#1e293b", border: "1px solid #d4af37", borderRadius: "14px", padding: "16px 4px" }}>
+              <span style={{ display: "block", fontSize: "30px" }}>{icon}</span>
+              <strong style={{ display: "block", fontSize: "15px", marginTop: "6px" }}>{jina}</strong>
+              <small style={{ color: "#94a3b8", fontSize: "11px" }}>{maelezo}</small>
+            </Link>
+          ))}
+        </div>
 
-        <div style={{ display: "flex", gap: "10px", marginTop: "20px" }}>
+        <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
           {ndogo.map(([icon, jina, link]) => (
-            <Link key={link} href={link} style={{ flex: 1, textAlign: "center", textDecoration: "none", color: "white", background: "#1e293b", border: "1px solid #d4af37", borderRadius: "14px", padding: "14px 4px", fontSize: "15px" }}>
-              <span style={{ display: "block", fontSize: "24px" }}>{icon}</span>{jina}
+            <Link key={link} href={link} style={{ flex: 1, textAlign: "center", textDecoration: "none", color: "white", background: "#1e293b", border: "1px solid #334155", borderRadius: "10px", padding: "10px 4px", fontSize: "14px" }}>
+              {icon} {jina}
             </Link>
           ))}
         </div>
