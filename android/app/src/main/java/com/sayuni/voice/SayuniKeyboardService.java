@@ -15,8 +15,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
@@ -71,7 +69,6 @@ public class SayuniKeyboardService extends InputMethodService {
         top.setOrientation(LinearLayout.HORIZONTAL);
 
         translateBtn = key("🌍 SW → EN", 2f, 40);
-        translateBtn.setBackgroundColor(Color.parseColor("#00c853"));
         translateBtn.setOnClickListener(v -> translate());
         top.addView(translateBtn);
 
@@ -84,8 +81,8 @@ public class SayuniKeyboardService extends InputMethodService {
 
         Button styleBtn = key("🎨", 0.6f, 40);
         styleBtn.setOnClickListener(v -> {
-            int s = (prefs().getInt("style", 0) + 1) % 2;
-            prefs().edit().putInt("style", s).apply();
+            int s = (prefs().getInt("keyShape", 2) + 1) % 4;
+            prefs().edit().putInt("keyShape", s).apply();
             applyStyle();
         });
         top.addView(styleBtn);
@@ -123,7 +120,7 @@ public class SayuniKeyboardService extends InputMethodService {
                 String letter = String.valueOf(c);
                 Button b = key(letter, 1f, 48);
                 b.setOnClickListener(v -> {
-                    InputConnection ic = getCurrentInputConnection();
+                    android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
                     if (ic != null) {
                         ic.commitText(shift ? letter.toUpperCase() : letter, 1);
                         shift = false;
@@ -135,7 +132,7 @@ public class SayuniKeyboardService extends InputMethodService {
             if (r == 3) {
                 Button del = key("⌫", 1.5f, 48);
                 del.setOnClickListener(v -> {
-                    InputConnection ic = getCurrentInputConnection();
+                    android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
                     if (ic != null) ic.deleteSurroundingText(1, 0);
                 });
                 row.addView(del);
@@ -161,8 +158,9 @@ public class SayuniKeyboardService extends InputMethodService {
 
         Button enter = key("⏎", 1.5f, 48);
         enter.setOnClickListener(v -> {
-            InputConnection ic = getCurrentInputConnection();
-            if (ic != null) ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+            android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.sendKeyEvent(
+                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
         });
         bottom.addView(enter);
 
@@ -179,7 +177,8 @@ public class SayuniKeyboardService extends InputMethodService {
         if (effect == 3) {
             RippleView rv = new RippleView();
             PopupWindow pw = new PopupWindow(rv, dp(90), dp(90), false);
-            pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            pw.setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             pw.showAtLocation(rootView, Gravity.NO_GRAVITY,
                 loc[0] + b.getWidth() / 2 - dp(45), loc[1] - dp(70));
             handler.postDelayed(pw::dismiss, 500);
@@ -187,7 +186,8 @@ public class SayuniKeyboardService extends InputMethodService {
         }
 
         String label;
-        if (effect == 0) label = shift ? b.getText().toString().toUpperCase() : b.getText().toString();
+        if (effect == 0) label = shift ? b.getText().toString().toUpperCase()
+                                       : b.getText().toString();
         else if (effect == 1) label = "⭐✨💫";
         else if (effect == 2) label = "🫧✨🫧";
         else if (effect == 4) label = "🎉🎊";
@@ -202,7 +202,8 @@ public class SayuniKeyboardService extends InputMethodService {
         if (effect == 0) tv.setBackgroundColor(Color.parseColor("#00c853"));
 
         PopupWindow pw = new PopupWindow(tv, dp(80), dp(64), false);
-        pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        pw.setBackgroundDrawable(
+            new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         pw.showAtLocation(rootView, Gravity.NO_GRAVITY,
             loc[0] + b.getWidth() / 2 - dp(40), loc[1] - dp(66));
 
@@ -253,8 +254,7 @@ public class SayuniKeyboardService extends InputMethodService {
             root.setBackgroundColor(Color.parseColor("#0f172a"));
             return;
         }
-        int mode = prefs().getInt("wallMode", 0);
-        int alpha = prefs().getInt("wallAlpha", 255);
+        int alpha = prefs().getInt("wallPercent", 100) * 255 / 100;
         int w = getResources().getDisplayMetrics().widthPixels;
         int h = dp(320);
 
@@ -265,11 +265,8 @@ public class SayuniKeyboardService extends InputMethodService {
         paint.setAlpha(alpha);
         paint.setFilterBitmap(true);
 
-        float scale;
-        if (mode == 2) scale = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight()) * 0.6f;
-        else if (mode == 1) scale = Math.min((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
-        else scale = Math.max((float) w / bmp.getWidth(), (float) h / bmp.getHeight());
-
+        float scale = Math.max((float) w / bmp.getWidth(),
+                               (float) h / bmp.getHeight());
         int dw = (int) (bmp.getWidth() * scale);
         int dh = (int) (bmp.getHeight() * scale);
         Bitmap scaled = Bitmap.createScaledBitmap(bmp, dw, dh, true);
@@ -279,7 +276,7 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void applyStyle() {
-        int style = prefs().getInt("style", 0);
+        int shape = prefs().getInt("keyShape", 2);
         int font = prefs().getInt("font", 0);
         boolean hasWall = new File(getFilesDir(), "wallpaper.jpg").exists();
 
@@ -291,10 +288,18 @@ public class SayuniKeyboardService extends InputMethodService {
 
         for (Button b : allKeys) {
             b.setTypeface(tf);
-            if (b == translateBtn) continue;
-            if (style == 1) b.setBackgroundColor(Color.TRANSPARENT);
-            else if (hasWall) b.setBackgroundColor(Color.argb(140, 30, 41, 59));
-            else b.setBackgroundColor(Color.parseColor("#1e293b"));
+            b.setElevation(0);
+            b.setStateListAnimator(null);
+            if (b == translateBtn) {
+                b.setBackground(MainActivity.shapeDrawable(
+                    shape, Color.parseColor("#00c853")));
+            } else if (hasWall) {
+                b.setBackground(MainActivity.shapeDrawable(
+                    shape, Color.argb(140, 30, 41, 59)));
+            } else {
+                b.setBackground(MainActivity.shapeDrawable(
+                    shape, Color.parseColor("#1e293b")));
+            }
         }
     }
 
@@ -309,8 +314,10 @@ public class SayuniKeyboardService extends InputMethodService {
         b.setMinHeight(0);
         b.setMinimumHeight(0);
         b.setPadding(0, 0, 0, 0);
-        b.setBackgroundColor(Color.parseColor("#1e293b"));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(heightDp), weight);
+        b.setElevation(0);
+        b.setStateListAnimator(null);
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(0, dp(heightDp), weight);
         p.setMargins(dp(2), dp(2), dp(2), dp(2));
         b.setLayoutParams(p);
         b.setOnTouchListener((v, event) -> {
@@ -322,12 +329,12 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void type(String s) {
-        InputConnection ic = getCurrentInputConnection();
+        android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(s, 1);
     }
 
     private void translate() {
-        InputConnection ic = getCurrentInputConnection();
+        android.view.inputmethod.InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         CharSequence before = ic.getTextBeforeCursor(500, 0);
         if (before == null || before.toString().trim().isEmpty()) return;
@@ -357,10 +364,12 @@ public class SayuniKeyboardService extends InputMethodService {
                 String line;
                 while ((line = reader.readLine()) != null) sb.append(line);
 
-                String translated = new JSONObject(sb.toString()).getString("translated");
+                String translated =
+                    new JSONObject(sb.toString()).getString("translated");
 
                 handler.post(() -> {
-                    InputConnection ic2 = getCurrentInputConnection();
+                    android.view.inputmethod.InputConnection ic2 =
+                        getCurrentInputConnection();
                     if (ic2 != null) {
                         ic2.deleteSurroundingText(text.length(), 0);
                         ic2.commitText(translated, 1);
