@@ -1,8 +1,19 @@
 export async function POST(req) {
-  const { text } = await req.json();
+  const { text, voice } = await req.json();
+
+  if (!text?.trim()) {
+    return new Response("Andika maneno kwanza", { status: 400 });
+  }
+
+  const voices = {
+    mwanamke: "EXAVITQu4vr4xnSDxMaL",
+    mwanaume: "JBFqnCBsd6RMkjVDRZzb",
+    mtoto: "EXAVITQu4vr4xnSDxMaL",
+    mzee: "JBFqnCBsd6RMkjVDRZzb",
+  };
 
   const res = await fetch(
-    "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+    `https://api.elevenlabs.io/v1/text-to-speech/${voices[voice] || voices.mwanamke}`,
     {
       method: "POST",
       headers: {
@@ -17,12 +28,10 @@ export async function POST(req) {
   );
 
   if (!res.ok) {
-    const err = await res.text();
-    return Response.json({ error: err }, { status: res.status });
+    return new Response(await res.text(), { status: res.status });
   }
 
-  const audio = await res.arrayBuffer();
-  return new Response(audio, {
+  return new Response(res.body, {
     headers: { "Content-Type": "audio/mpeg" },
   });
 }
