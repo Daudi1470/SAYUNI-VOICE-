@@ -43,9 +43,9 @@ export async function POST(req) {
     translated = trData?.responseData?.translatedText || text;
   }
 
-  // 3. Maandishi kuwa sauti
+  // 3. Maandishi kuwa sauti (Sarah, sauti ya bure)
   const tts = await fetch(
-    "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+    "https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL",
     {
       method: "POST",
       headers: {
