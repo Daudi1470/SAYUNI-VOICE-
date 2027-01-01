@@ -124,7 +124,13 @@ public class SayuniKeyboardService extends InputMethodService {
         Button b = new Button(this);
         b.setText(label);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(16);
+        b.setTextSize(17);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
         b.setBackgroundColor(Color.parseColor("#1e293b"));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 130, weight);
         p.setMargins(4, 4, 4, 4);
