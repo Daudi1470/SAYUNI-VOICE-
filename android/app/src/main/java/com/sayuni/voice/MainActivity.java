@@ -7,14 +7,24 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -30,13 +40,22 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
 
     private boolean fromShare = false;
+    private ImageView previewWall;
+    private TextView percentLabel;
+    private final List<TextView> previewKeys = new ArrayList<>();
 
     private SharedPreferences prefs() {
         return getSharedPreferences("sayuni", MODE_PRIVATE);
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
     }
 
     @Override
@@ -46,82 +65,251 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(60, 80, 60, 60);
+        layout.setPadding(dp(20), dp(24), dp(20), dp(24));
+        layout.setBackgroundColor(Color.parseColor("#0f172a"));
         scroll.addView(layout);
 
         TextView title = new TextView(this);
         title.setText("⌨️ Sayuni Keyboard");
-        title.setTextSize(28);
+        title.setTextSize(26);
+        title.setTextColor(Color.WHITE);
         layout.addView(title);
 
         TextView desc = new TextView(this);
-        desc.setText("\nKeyboard yenye tafsiri, inafanya kazi kwenye app yoyote.\n");
-        desc.setTextSize(17);
+        desc.setText("Keyboard yenye tafsiri, inafanya kazi kwenye app yoyote.\n");
+        desc.setTextSize(15);
+        desc.setTextColor(Color.parseColor("#cbd5e1"));
         layout.addView(desc);
 
-        Button washa = new Button(this);
-        washa.setText("1. WASHA KEYBOARD");
-        washa.setOnClickListener(v ->
-            startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        layout.addView(washa);
-
-        Button chagua = new Button(this);
-        chagua.setText("2. CHAGUA KEYBOARD");
-        chagua.setOnClickListener(v -> {
+        layout.addView(menuRow("1", "Washa keyboard", v ->
+            startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+        layout.addView(menuRow("2", "Chagua keyboard", v -> {
             InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             imm.showInputMethodPicker();
+        }));
+
+        layout.addView(section("🖼️ Wallpaper ya keyboard"));
+        layout.addView(buildPreview());
+
+        percentLabel = new TextView(this);
+        percentLabel.setTextColor(Color.WHITE);
+        percentLabel.setTextSize(15);
+        layout.addView(percentLabel);
+
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(prefs().getInt("wallPercent", 100));
+        updatePercent(slider.getProgress());
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                prefs().edit()
+                    .putInt("wallPercent", p)
+                    .putInt("wallAlpha", p * 255 / 100)
+                    .apply();
+                updatePercent(p);
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
         });
-        layout.addView(chagua);
+        layout.addView(slider);
 
-        TextView wallTitle = new TextView(this);
-        wallTitle.setText("\n🖼️ Wallpaper ya Keyboard\n");
-        wallTitle.setTextSize(20);
-        layout.addView(wallTitle);
-
-        Button pick = new Button(this);
-        pick.setText("CHAGUA PICHA YAKO");
-        pick.setOnClickListener(v -> {
+        layout.addView(menuRow("🖼️", "Chagua picha yako", v -> {
             Intent i = new Intent(Intent.ACTION_PICK);
             i.setType("image/*");
             startActivityForResult(i, 1);
-        });
-        layout.addView(pick);
-
-        Button mode = new Button(this);
-        mode.setText(modeLabel());
-        mode.setOnClickListener(v -> {
-            int m = (prefs().getInt("wallMode", 0) + 1) % 3;
-            prefs().edit().putInt("wallMode", m).apply();
-            mode.setText(modeLabel());
-        });
-        layout.addView(mode);
-
-        Button alpha = new Button(this);
-        alpha.setText(alphaLabel());
-        alpha.setOnClickListener(v -> {
-            int a = prefs().getInt("wallAlpha", 255);
-            a = a == 255 ? 180 : a == 180 ? 110 : 255;
-            prefs().edit().putInt("wallAlpha", a).apply();
-            alpha.setText(alphaLabel());
-        });
-        layout.addView(alpha);
-
-        Button remove = new Button(this);
-        remove.setText("ONDOA WALLPAPER");
-        remove.setOnClickListener(v -> {
+        }));
+        layout.addView(menuRow("🗑️", "Ondoa wallpaper", v -> {
             new File(getFilesDir(), "wallpaper.jpg").delete();
+            refreshPreviewWall();
             Toast.makeText(this, "Wallpaper imeondolewa", Toast.LENGTH_SHORT).show();
-        });
-        layout.addView(remove);
+        }));
+
+        layout.addView(section("🔘 Mtindo wa vitufe"));
+        LinearLayout shapes = new LinearLayout(this);
+        shapes.setOrientation(LinearLayout.HORIZONTAL);
+        String[] icons = {"●", "★", "■", "T"};
+        String[] names = {"Duara", "Nyota", "Pembe 4", "Maandishi"};
+        for (int i = 0; i < 4; i++) {
+            final int shape = i;
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER);
+            col.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView k = smallKey(icons[i]);
+            k.setOnClickListener(v -> {
+                prefs().edit().putInt("keyShape", shape).apply();
+                applyPreviewShape();
+                Toast.makeText(this, names[shape], Toast.LENGTH_SHORT).show();
+            });
+            col.addView(k);
+
+            TextView n = new TextView(this);
+            n.setText(names[i]);
+            n.setTextColor(Color.WHITE);
+            n.setTextSize(12);
+            n.setGravity(Gravity.CENTER);
+            col.addView(n);
+            shapes.addView(col);
+        }
+        layout.addView(shapes);
 
         TextView hint = new TextView(this);
-        hint.setText("\nKwenye keyboard: 🎨 hubadili mtindo wa batani, ✍️ hubadili mwandiko.\n\n🎙️ Voice note: WhatsApp shikilia voice note, gusa Share, chagua Sayuni Voice.");
-        hint.setTextSize(15);
+        hint.setText("\n🎙️ Voice note: WhatsApp shikilia voice note, gusa Share, chagua Sayuni Voice.");
+        hint.setTextSize(14);
+        hint.setTextColor(Color.parseColor("#cbd5e1"));
         layout.addView(hint);
 
         setContentView(scroll);
-
         handleIntent(getIntent());
+    }
+
+    private TextView section(String text) {
+        TextView t = new TextView(this);
+        t.setText("\n" + text + "\n");
+        t.setTextSize(18);
+        t.setTextColor(Color.WHITE);
+        return t;
+    }
+
+    private TextView smallKey(String label) {
+        TextView k = new TextView(this);
+        k.setText(label);
+        k.setTextColor(Color.WHITE);
+        k.setTextSize(18);
+        k.setGravity(Gravity.CENTER);
+        k.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        k.setBackground(shapeDrawable(prefs().getInt("keyShape", 2),
+            Color.parseColor("#1e293b")));
+        return k;
+    }
+
+    private LinearLayout menuRow(String icon, String name,
+                                 android.view.View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+
+        TextView k = smallKey(icon);
+        k.setOnClickListener(click);
+        row.addView(k);
+
+        TextView n = new TextView(this);
+        n.setText("  " + name);
+        n.setTextColor(Color.WHITE);
+        n.setTextSize(17);
+        n.setOnClickListener(click);
+        row.addView(n);
+        return row;
+    }
+
+    private FrameLayout buildPreview() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(210)));
+        frame.setBackgroundColor(Color.parseColor("#0f172a"));
+
+        previewWall = new ImageView(this);
+        previewWall.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        previewWall.setLayoutParams(new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT));
+        frame.addView(previewWall);
+
+        LinearLayout kb = new LinearLayout(this);
+        kb.setOrientation(LinearLayout.VERTICAL);
+        kb.setPadding(dp(4), dp(6), dp(4), dp(6));
+        String[] rows = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
+        for (String r : rows) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            for (char c : r.toCharArray()) {
+                TextView k = new TextView(this);
+                k.setText(String.valueOf(c));
+                k.setTextColor(Color.WHITE);
+                k.setTextSize(15);
+                k.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams p =
+                    new LinearLayout.LayoutParams(0, dp(44), 1f);
+                p.setMargins(dp(2), dp(2), dp(2), dp(2));
+                k.setLayoutParams(p);
+                previewKeys.add(k);
+                row.addView(k);
+            }
+            kb.addView(row);
+        }
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        TextView space = new TextView(this);
+        space.setText("Sayuni");
+        space.setTextColor(Color.WHITE);
+        space.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sp =
+            new LinearLayout.LayoutParams(0, dp(44), 1f);
+        sp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        space.setLayoutParams(sp);
+        previewKeys.add(space);
+        bottom.addView(space);
+        kb.addView(bottom);
+
+        frame.addView(kb);
+        refreshPreviewWall();
+        applyPreviewShape();
+        return frame;
+    }
+
+    private void refreshPreviewWall() {
+        File f = new File(getFilesDir(), "wallpaper.jpg");
+        if (f.exists()) {
+            Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+            previewWall.setImageBitmap(bmp);
+        } else {
+            previewWall.setImageBitmap(null);
+        }
+        updatePercent(prefs().getInt("wallPercent", 100));
+    }
+
+    private void updatePercent(int p) {
+        if (percentLabel != null) percentLabel.setText("Ukolevu wa picha: " + p + "%");
+        if (previewWall != null) previewWall.setAlpha(p / 100f);
+    }
+
+    private void applyPreviewShape() {
+        int shape = prefs().getInt("keyShape", 2);
+        for (TextView k : previewKeys) {
+            k.setBackground(shapeDrawable(shape, Color.argb(170, 30, 41, 59)));
+        }
+    }
+
+    static android.graphics.drawable.Drawable shapeDrawable(int shape, int color) {
+        if (shape == 3) {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Color.TRANSPARENT);
+            return g;
+        }
+        if (shape == 1) {
+            Path path = new Path();
+            float cx = 50, cy = 50, outer = 50, inner = 22;
+            for (int i = 0; i < 10; i++) {
+                double angle = Math.PI / 2 + i * Math.PI / 5;
+                float r = (i % 2 == 0) ? outer : inner;
+                float x = cx + (float) (r * Math.cos(angle));
+                float y = cy - (float) (r * Math.sin(angle));
+                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            path.close();
+            ShapeDrawable sd = new ShapeDrawable(new PathShape(path, 100, 100));
+            sd.getPaint().setColor(color);
+            return sd;
+        }
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(shape == 0 ? GradientDrawable.OVAL : GradientDrawable.RECTANGLE);
+        if (shape == 2) g.setCornerRadius(12);
+        g.setColor(color);
+        return g;
     }
 
     @Override
@@ -136,7 +324,6 @@ public class MainActivity extends Activity {
                 && Intent.ACTION_SEND.equals(intent.getAction())
                 && intent.getType() != null
                 && intent.getType().startsWith("audio/")) {
-
             Uri audioUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (audioUri != null) {
                 fromShare = true;
@@ -149,7 +336,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("🎙️ Tafsiri voice note")
             .setItems(new String[]{"Kwenda Kiswahili", "Kwenda English"},
-                (dialog, which) -> translateVoice(audioUri, which == 0 ? "sw" : "en"))
+                (d, which) -> translateVoice(audioUri, which == 0 ? "sw" : "en"))
             .setNegativeButton("Ghairi", (d, w) -> { if (fromShare) finish(); })
             .setCancelable(false)
             .show();
@@ -164,7 +351,6 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 String base64 = readAudioAsBase64(audioUri);
-
                 JSONObject body = new JSONObject();
                 body.put("audio", base64);
                 body.put("to", to);
@@ -183,17 +369,14 @@ public class MainActivity extends Activity {
 
                 InputStream is = (conn.getResponseCode() == 200)
                         ? conn.getInputStream() : conn.getErrorStream();
-                String response = readStream(is);
-
-                JSONObject json = new JSONObject(response);
+                JSONObject json = new JSONObject(readStream(is));
                 String original = json.optString("original", "");
-                String translated = json.optString("translated", response);
+                String translated = json.optString("translated", "");
 
                 runOnUiThread(() -> {
                     progress.dismiss();
                     showResult(original, translated);
                 });
-
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     progress.dismiss();
@@ -227,9 +410,7 @@ public class MainActivity extends Activity {
              ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int len;
-            while ((len = is.read(buffer)) != -1) {
-                baos.write(buffer, 0, len);
-            }
+            while ((len = is.read(buffer)) != -1) baos.write(buffer, 0, len);
             return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
         }
     }
@@ -244,16 +425,6 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private String modeLabel() {
-        int m = prefs().getInt("wallMode", 0);
-        return m == 0 ? "MUONEKANO: IMEJAA YOTE" : m == 1 ? "MUONEKANO: KATI" : "MUONEKANO: KWA MBALI";
-    }
-
-    private String alphaLabel() {
-        int a = prefs().getInt("wallAlpha", 255);
-        return a == 255 ? "UWAZI: PICHA IONEKANE VIZURI" : a == 180 ? "UWAZI: KATI" : "UWAZI: PICHA KWA MBALI";
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -261,15 +432,18 @@ public class MainActivity extends Activity {
             try {
                 Uri uri = data.getData();
                 InputStream in = getContentResolver().openInputStream(uri);
-                FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "wallpaper.jpg"));
+                FileOutputStream out = new FileOutputStream(
+                    new File(getFilesDir(), "wallpaper.jpg"));
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 in.close();
                 out.close();
+                refreshPreviewWall();
                 Toast.makeText(this, "Wallpaper imewekwa ✅", Toast.LENGTH_SHORT).show();
             } catch (Exception e) {
-                Toast.makeText(this, "Imeshindwa: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Imeshindwa: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
             }
         }
     }
