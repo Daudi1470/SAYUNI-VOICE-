@@ -8,10 +8,10 @@ export async function POST(req) {
   }
 
   const voices = {
-    mwanamke: "21m00Tcm4TlvDq8ikWAM",
+    mwanamke: "EXAVITQu4vr4xnSDxMaL",
     mwanaume: "JBFqnCBsd6RMkjVDRZzb",
-    mtoto: "EXAVITQu4vr4xnSDxMaL",
-    mzee: "JBFqnCBsd6RMkjVDRZzb",
+    mtoto: "FGY2WhTYpPnrIDTdsKH5",
+    mzee: "pqHfZKP75CvOlQylNhV4",
   };
 
   const body = new FormData();
@@ -28,8 +28,7 @@ export async function POST(req) {
   );
 
   if (!res.ok) {
-    const err = await res.text();
-    return Response.json({ error: err }, { status: res.status });
+    return Response.json({ error: await res.text() }, { status: res.status });
   }
 
   const result = await res.arrayBuffer();
