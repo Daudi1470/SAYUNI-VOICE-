@@ -1,9 +1,12 @@
 package com.sayuni.voice;
 
+import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -12,8 +15,12 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.inputmethodservice.InputMethodService;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -36,7 +43,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class SayuniKeyboardService extends InputMethodService {
 
@@ -44,21 +53,22 @@ public class SayuniKeyboardService extends InputMethodService {
     private boolean capsLock = false;
     private long lastShiftTap = 0;
     private boolean symbolsMode = false;
-    private boolean swToEn = true;
+    private boolean symbolsPage2 = false;
+    private boolean emojiMode = false;
+    private int emojiCat = 0;
+    private boolean swToOther = true;
     private Button translateBtn;
     private Button shiftBtn;
     private View rootView;
+    private SpeechRecognizer recognizer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Button> allKeys = new ArrayList<>();
-    private final List<Button> suggestionBtns = new ArrayList<>();
+    private final List<Button> barBtns = new ArrayList<>();
     private final List<Button> letterBtns = new ArrayList<>();
+    private final List<String> barItems = new ArrayList<>();
+    private int barMode = 0; // 0 mapendekezo, 1 clipboard, 2 herufi maalum
 
-    private final String[] rows = {
-        "1234567890",
-        "qwertyuiop",
-        "asdfghjkl",
-        "zxcvbnm"
-    };
+    private final String[] rows = {"1234567890","qwertyuiop","asdfghjkl","zxcvbnm"};
 
     private final String[][] symbolRows = {
         {"1","2","3","4","5","6","7","8","9","0"},
@@ -66,7 +76,6 @@ public class SayuniKeyboardService extends InputMethodService {
         {"-","_","=","+","[","]","{","}",";",":"},
         {"'", "\"", ",", ".", "?", "/", "\\", "|", "<", ">"}
     };
-
     private final String[][] symbolRows2 = {
         {"TSh","$","€","£","¥","₹","¢","₩","₽","₦"},
         {"+","−","×","÷","=","≠","<",">","≤","≥"},
@@ -74,7 +83,35 @@ public class SayuniKeyboardService extends InputMethodService {
         {"«","»","“","”","‘","’","…","—","•","©"}
     };
 
-    private boolean symbolsPage2 = false;
+    private final String[] emojiCats = {"😀","❤️","🌹","💌","🎉","🐶","🍎","⚽"};
+    private final String[][] emojis = {
+        "😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😴 😭 😡 🥺 😇 🤗 🤩 😋 🙃 😅 😉 😌 🥰 😏 🤨".split(" "),
+        "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💖 💗 💓 💞 💕 💌 💘 💝 💟 ♥️ ❣️ 💔 ❤️‍🔥 🫶 💋 💑".split(" "),
+        "🌹 🌷 🌸 🌺 🌻 🌼 💐 🌿 🍀 🌴 🌲 🌳 🍃 🍂 🌾 🌵 🪷 🪻 💮 🏵️ 🌰 🍁 🍄 🌍".split(" "),
+        null,
+        "🎉 🎊 🎂 🎁 🎈 🥳 👏 🙏 👍 👎 🔥 ✨ ⭐ 💫 🎶 🎵 💃 🕺 🏆 👑 💎 🚀 🌈 ☀️ 🌙".split(" "),
+        "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🦋 🐝 🐢".split(" "),
+        "🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥑 🍅 🥕 🌽 🍞 🧀 🍗 🍕 🍔 🍟".split(" "),
+        "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🏆 🥇 🚗 🚕 🚌 🚲 🏍️ ✈️ 🚢 🚁 ⛵ 🏠 🏢".split(" ")
+    };
+    private final String[] stickers = {
+        "🌹❤️🌹", "💐💖💐", "🌸🥰🌸", "(づ｡◕‿‿◕｡)づ", "♡(˃͈ દ ˂͈ ༶ )",
+        "🌹 Nakupenda 🌹", "💌 Kwa ajili yako 💌", "🌷❤️🌷", "(♡˙︶˙♡)",
+        "✿◕ ‿ ◕✿", "🌺💕🌺", "💖🌹💖", "(◕‿◕)♡", "🌻☀️🌻",
+        "❤️🌹❤️🌹❤️", "💐 Asante sana 💐", "(˘³˘)♥", "🌸💗🌸💗🌸",
+        "🫶🌹🫶", "💝🌷💝", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "🌹✨🌹✨🌹",
+        "💕🌺💕", "🥰🌹🥰"
+    };
+
+    private final String[] langCodes = {"en","ar","fr","es","zh","pt","de","hi"};
+    private final String[] langNames = {"EN","AR","FR","ES","ZH","PT","DE","HI"};
+
+    private final int[] keyColors = {
+        Color.parseColor("#1e293b"), Color.parseColor("#14532d"),
+        Color.parseColor("#713f12"), Color.parseColor("#831843"),
+        Color.parseColor("#312e81"), Color.parseColor("#7c2d12"),
+        Color.parseColor("#134e4a"), Color.parseColor("#3b0764")
+    };
 
     private static final String[] DICT = (
         "habari asante karibu ndiyo hapana tafadhali samahani pole hongera " +
@@ -96,19 +133,66 @@ public class SayuniKeyboardService extends InputMethodService {
         "please send call me back later see you soon take care"
     ).split(" ");
 
+    private static final Map<String,String> OFFLINE = new HashMap<>();
+    static {
+        String[][] pairs = {
+            {"habari","hello"},{"asante","thank you"},{"karibu","welcome"},
+            {"ndiyo","yes"},{"hapana","no"},{"tafadhali","please"},
+            {"samahani","sorry"},{"pole","sorry"},{"hongera","congratulations"},
+            {"nzuri","good"},{"vizuri","well"},{"sana","very"},{"kidogo","little"},
+            {"nyingi","many"},{"leo","today"},{"kesho","tomorrow"},{"jana","yesterday"},
+            {"sasa","now"},{"baadaye","later"},{"asubuhi","morning"},
+            {"mchana","afternoon"},{"jioni","evening"},{"usiku","night"},
+            {"rafiki","friend"},{"ndugu","brother"},{"dada","sister"},
+            {"kaka","brother"},{"mama","mother"},{"baba","father"},
+            {"mtoto","child"},{"familia","family"},{"nyumbani","home"},
+            {"kazini","work"},{"shuleni","school"},{"sokoni","market"},
+            {"kanisani","church"},{"maji","water"},{"chakula","food"},
+            {"pesa","money"},{"simu","phone"},{"gari","car"},{"safari","journey"},
+            {"kazi","work"},{"biashara","business"},{"bei","price"},
+            {"tuma","send"},{"pokea","receive"},{"angalia","look"},
+            {"sikiliza","listen"},{"sema","say"},{"andika","write"},{"soma","read"},
+            {"nenda","go"},{"njoo","come"},{"kaa","sit"},{"lala","sleep"},
+            {"amka","wake up"},{"kula","eat"},{"kunywa","drink"},{"penda","love"},
+            {"furaha","happiness"},{"amani","peace"},{"baraka","blessing"},
+            {"Mungu","God"},{"maombi","prayers"},{"neno","word"},{"kweli","truth"},
+            {"upendo","love"},{"imani","faith"},{"tumaini","hope"},{"neema","grace"},
+            {"mimi","I"},{"wewe","you"},{"yeye","he"},{"sisi","we"},{"wao","they"},
+            {"hapa","here"},{"pale","there"},{"wapi","where"},{"lini","when"},
+            {"nani","who"},{"nini","what"},{"lakini","but"},{"pia","also"},
+            {"nakupenda","I love you"},{"kwaheri","goodbye"},{"usiku mwema","good night"}
+        };
+        for (String[] p : pairs) {
+            OFFLINE.put("sw:" + p[0].toLowerCase(), p[1]);
+            OFFLINE.put("en:" + p[1].toLowerCase(), p[0]);
+        }
+    }
+
     private SharedPreferences prefs() {
         return getSharedPreferences("sayuni", MODE_PRIVATE);
     }
 
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density);
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private String otherLang() {
+        return langCodes[prefs().getInt("langIdx", 0) % langCodes.length];
+    }
+
+    private String otherName() {
+        return langNames[prefs().getInt("langIdx", 0) % langNames.length];
+    }
+
+    private void resetTranslateBtn() {
+        translateBtn.setText(swToOther
+            ? "🌍 SW → " + otherName()
+            : "🌍 " + otherName() + " → SW");
     }
 
     @Override
     public View onCreateInputView() {
-        allKeys.clear();
-        suggestionBtns.clear();
-        letterBtns.clear();
+        allKeys.clear(); barBtns.clear(); letterBtns.clear();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(4), dp(6), dp(4), dp(6));
@@ -118,18 +202,27 @@ public class SayuniKeyboardService extends InputMethodService {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
 
-        translateBtn = key("🌍 SW → EN", 2f, 40);
+        translateBtn = key("", 1.7f, 40);
+        resetTranslateBtn();
         translateBtn.setOnClickListener(v -> translate());
         top.addView(translateBtn);
 
-        Button dirBtn = key("⇄", 0.6f, 40);
-        dirBtn.setOnClickListener(v -> {
-            swToEn = !swToEn;
-            translateBtn.setText(swToEn ? "🌍 SW → EN" : "🌍 EN → SW");
+        Button dirBtn = key("⇄", 0.55f, 40);
+        dirBtn.setOnClickListener(v -> { swToOther = !swToOther; resetTranslateBtn(); });
+        dirBtn.setOnLongClickListener(v -> {
+            int i = (prefs().getInt("langIdx", 0) + 1) % langCodes.length;
+            prefs().edit().putInt("langIdx", i).apply();
+            resetTranslateBtn();
+            Toast.makeText(this, "Lugha: " + otherName(), Toast.LENGTH_SHORT).show();
+            return true;
         });
         top.addView(dirBtn);
 
-        Button styleBtn = key("🎨", 0.6f, 40);
+        Button micBtn = key("🎤", 0.55f, 40);
+        micBtn.setOnClickListener(v -> startVoice(micBtn));
+        top.addView(micBtn);
+
+        Button styleBtn = key("🎨", 0.55f, 40);
         styleBtn.setOnClickListener(v -> {
             int s = (prefs().getInt("keyShape", 2) + 1) % 4;
             prefs().edit().putInt("keyShape", s).apply();
@@ -137,7 +230,15 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(styleBtn);
 
-        Button fontBtn = key("✍️", 0.6f, 40);
+        Button colorBtn = key("🌈", 0.55f, 40);
+        colorBtn.setOnClickListener(v -> {
+            int c = (prefs().getInt("keyColor", 0) + 1) % keyColors.length;
+            prefs().edit().putInt("keyColor", c).apply();
+            applyStyle();
+        });
+        top.addView(colorBtn);
+
+        Button fontBtn = key("✍️", 0.55f, 40);
         fontBtn.setOnClickListener(v -> {
             int f = (prefs().getInt("font", 0) + 1) % 4;
             prefs().edit().putInt("font", f).apply();
@@ -145,7 +246,7 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(fontBtn);
 
-        Button fxBtn = key("✨", 0.6f, 40);
+        Button fxBtn = key("✨", 0.55f, 40);
         fxBtn.setOnClickListener(v -> {
             int e = (prefs().getInt("effect", 0) + 1) % 7;
             prefs().edit().putInt("effect", e).apply();
@@ -155,113 +256,57 @@ public class SayuniKeyboardService extends InputMethodService {
 
         root.addView(top);
 
-        LinearLayout suggestBar = new LinearLayout(this);
-        suggestBar.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < 3; i++) {
+            final int idx = i;
             Button s = key("", 1f, 38);
             s.setTextSize(15);
-            s.setOnClickListener(v -> {
-                String word = s.getText().toString();
-                if (!word.isEmpty()) pickSuggestion(word);
-            });
-            suggestionBtns.add(s);
-            suggestBar.addView(s);
+            s.setOnClickListener(v -> onBarTap(idx));
+            barBtns.add(s);
+            bar.addView(s);
         }
-        root.addView(suggestBar);
+        root.addView(bar);
 
-        if (symbolsMode) {
-            String[][] page = symbolsPage2 ? symbolRows2 : symbolRows;
-            for (int r = 0; r < page.length; r++) {
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER);
-                if (r == 3) {
-                    Button pageBtn = key(symbolsPage2 ? "1/2" : "2/2", 1.5f, 48);
-                    pageBtn.setOnClickListener(v -> {
-                        symbolsPage2 = !symbolsPage2;
-                        setInputView(onCreateInputView());
-                    });
-                    row.addView(pageBtn);
-                }
-                for (String sym : page[r]) {
-                    Button b = key(sym, 1f, 48);
-                    if (sym.length() > 1) b.setTextSize(13);
-                    b.setOnClickListener(v -> type(sym));
-                    row.addView(b);
-                }
-                if (r == 3) row.addView(deleteKey());
-                root.addView(row);
-            }
-        } else {
-            for (int r = 0; r < rows.length; r++) {
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER);
-
-                if (r == 3) {
-                    shiftBtn = key("⬆", 1.5f, 48);
-                    shiftBtn.setOnClickListener(v -> onShift());
-                    row.addView(shiftBtn);
-                }
-
-                for (char c : rows[r].toCharArray()) {
-                    String letter = String.valueOf(c);
-                    Button b = key(letter, 1f, 48);
-                    letterBtns.add(b);
-                    b.setOnClickListener(v -> {
-                        InputConnection ic = getCurrentInputConnection();
-                        if (ic != null) {
-                            boolean upper = shift || capsLock;
-                            ic.commitText(upper ? letter.toUpperCase() : letter, 1);
-                            if (shift && !capsLock) {
-                                shift = false;
-                                updateShiftVisual();
-                            }
-                            updateSuggestions();
-                        }
-                    });
-                    row.addView(b);
-                }
-
-                if (r == 3) row.addView(deleteKey());
-                root.addView(row);
-            }
-        }
+        if (emojiMode) buildEmoji(root);
+        else if (symbolsMode) buildSymbols(root);
+        else buildLetters(root);
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
 
-        Button symBtn = key(symbolsMode ? "ABC" : "?123", 1.3f, 48);
+        Button symBtn = key(symbolsMode ? "ABC" : "?123", 1.2f, 48);
         symBtn.setOnClickListener(v -> {
-            symbolsMode = !symbolsMode;
+            symbolsMode = !symbolsMode; emojiMode = false;
             setInputView(onCreateInputView());
         });
         bottom.addView(symBtn);
 
-        Button clipBtn = key("📋", 1f, 48);
-        clipBtn.setOnClickListener(v -> pasteClipboard());
-        clipBtn.setOnLongClickListener(v -> {
-            copyAll();
-            return true;
+        Button emojiBtn = key(emojiMode ? "ABC" : "😀", 0.9f, 48);
+        emojiBtn.setOnClickListener(v -> {
+            emojiMode = !emojiMode; symbolsMode = false;
+            setInputView(onCreateInputView());
         });
+        bottom.addView(emojiBtn);
+
+        Button clipBtn = key("📋", 0.9f, 48);
+        clipBtn.setOnClickListener(v -> pasteClipboard());
+        clipBtn.setOnLongClickListener(v -> { showClipboardHistory(); return true; });
         bottom.addView(clipBtn);
 
-        Button comma = key(",", 0.8f, 48);
+        Button comma = key(",", 0.7f, 48);
         comma.setOnClickListener(v -> type(","));
         bottom.addView(comma);
 
-        Button space = key("Sayuni", 4f, 48);
-        space.setOnClickListener(v -> {
-            learnCurrentWord();
-            type(" ");
-        });
+        Button space = key("Sayuni", 3.6f, 48);
+        space.setOnClickListener(v -> { autocorrectAndLearn(); type(" "); });
         bottom.addView(space);
 
-        Button dot = key(".", 0.8f, 48);
+        Button dot = key(".", 0.7f, 48);
         dot.setOnClickListener(v -> type("."));
         bottom.addView(dot);
 
-        Button enter = key("⏎", 1.3f, 48);
+        Button enter = key("⏎", 1.2f, 48);
         enter.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) ic.sendKeyEvent(
@@ -276,14 +321,103 @@ public class SayuniKeyboardService extends InputMethodService {
         return root;
     }
 
+    private void buildLetters(LinearLayout root) {
+        for (int r = 0; r < rows.length; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            if (r == 3) {
+                shiftBtn = key("⬆", 1.5f, 48);
+                shiftBtn.setOnClickListener(v -> onShift());
+                row.addView(shiftBtn);
+            }
+            for (char c : rows[r].toCharArray()) {
+                String letter = String.valueOf(c);
+                Button b = key(letter, 1f, 48);
+                letterBtns.add(b);
+                b.setOnClickListener(v -> {
+                    InputConnection ic = getCurrentInputConnection();
+                    if (ic != null) {
+                        ic.commitText((shift || capsLock)
+                            ? letter.toUpperCase() : letter, 1);
+                        if (shift && !capsLock) { shift = false; updateShiftVisual(); }
+                        updateSuggestions();
+                    }
+                });
+                b.setOnLongClickListener(v -> { showAccents(letter); return true; });
+                row.addView(b);
+            }
+            if (r == 3) row.addView(deleteKey());
+            root.addView(row);
+        }
+    }
+
+    private void buildSymbols(LinearLayout root) {
+        String[][] page = symbolsPage2 ? symbolRows2 : symbolRows;
+        for (int r = 0; r < page.length; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            if (r == 3) {
+                Button pageBtn = key(symbolsPage2 ? "1/2" : "2/2", 1.5f, 48);
+                pageBtn.setOnClickListener(v -> {
+                    symbolsPage2 = !symbolsPage2;
+                    setInputView(onCreateInputView());
+                });
+                row.addView(pageBtn);
+            }
+            for (String sym : page[r]) {
+                Button b = key(sym, 1f, 48);
+                if (sym.length() > 1) b.setTextSize(13);
+                b.setOnClickListener(v -> type(sym));
+                row.addView(b);
+            }
+            if (r == 3) row.addView(deleteKey());
+            root.addView(row);
+        }
+    }
+
+    private void buildEmoji(LinearLayout root) {
+        LinearLayout cats = new LinearLayout(this);
+        cats.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < emojiCats.length; i++) {
+            final int cat = i;
+            Button b = key(emojiCats[i], 1f, 40);
+            b.setOnClickListener(v -> {
+                emojiCat = cat;
+                setInputView(onCreateInputView());
+            });
+            cats.addView(b);
+        }
+        Button del = key("⌫", 1f, 40);
+        del.setOnClickListener(v -> {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.deleteSurroundingText(2, 0);
+        });
+        cats.addView(del);
+        root.addView(cats);
+
+        String[] items = emojiCat == 3 ? stickers : emojis[emojiCat];
+        int perRow = emojiCat == 3 ? 4 : 8;
+        for (int i = 0; i < items.length; i += perRow) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int j = i; j < Math.min(i + perRow, items.length); j++) {
+                String item = items[j];
+                Button b = key(item, 1f, 44);
+                b.setTextSize(emojiCat == 3 ? 13 : 20);
+                b.setOnClickListener(v -> type(item));
+                row.addView(b);
+            }
+            root.addView(row);
+        }
+    }
+
     private Button deleteKey() {
         Button del = key("⌫", 1.5f, 48);
         del.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
-            if (ic != null) {
-                ic.deleteSurroundingText(1, 0);
-                updateSuggestions();
-            }
+            if (ic != null) { ic.deleteSurroundingText(1, 0); updateSuggestions(); }
         });
         del.setOnLongClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
@@ -299,15 +433,9 @@ public class SayuniKeyboardService extends InputMethodService {
 
     private void onShift() {
         long now = System.currentTimeMillis();
-        if (now - lastShiftTap < 400) {
-            capsLock = !capsLock;
-            shift = false;
-        } else if (capsLock) {
-            capsLock = false;
-            shift = false;
-        } else {
-            shift = !shift;
-        }
+        if (now - lastShiftTap < 400) { capsLock = !capsLock; shift = false; }
+        else if (capsLock) { capsLock = false; shift = false; }
+        else shift = !shift;
         lastShiftTap = now;
         updateShiftVisual();
     }
@@ -324,6 +452,106 @@ public class SayuniKeyboardService extends InputMethodService {
         }
     }
 
+    private void showAccents(String letter) {
+        Map<String,String> map = new HashMap<>();
+        map.put("a","à á â ä ã å"); map.put("e","è é ê ë");
+        map.put("i","ì í î ï"); map.put("o","ò ó ô ö õ");
+        map.put("u","ù ú û ü"); map.put("n","ñ ń ň");
+        map.put("c","ç ć č"); map.put("y","ý ÿ");
+        map.put("s","ß ś š"); map.put("z","ź ż ž");
+        String variants = map.get(letter);
+        if (variants == null) return;
+        barMode = 2;
+        barItems.clear();
+        for (String v : variants.split(" ")) barItems.add(v);
+        refreshBar();
+    }
+
+    private void refreshBar() {
+        for (int i = 0; i < barBtns.size(); i++) {
+            String t = i < barItems.size() ? barItems.get(i) : "";
+            if (barMode == 1 && t.length() > 18) t = t.substring(0, 18) + "…";
+            barBtns.get(i).setText(t);
+        }
+    }
+
+    private void onBarTap(int idx) {
+        if (idx >= barItems.size()) return;
+        String item = barItems.get(idx);
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        if (barMode == 0) {
+            ic.deleteSurroundingText(currentWord().length(), 0);
+            ic.commitText(item + " ", 1);
+            learnWord(item.toLowerCase());
+        } else {
+            ic.commitText(item, 1);
+        }
+        barMode = 0;
+        updateSuggestions();
+    }
+
+    private void startVoice(Button micBtn) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this,
+                "Fungua app ya Sayuni kwanza ukubali microphone",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Sauti haipatikani kwenye simu hii",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (recognizer != null) recognizer.destroy();
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        micBtn.setText("🔴");
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            public void onReadyForSpeech(Bundle p) {}
+            public void onBeginningOfSpeech() {}
+            public void onRmsChanged(float v) {}
+            public void onBufferReceived(byte[] b) {}
+            public void onEndOfSpeech() { micBtn.setText("🎤"); }
+            public void onError(int e) {
+                micBtn.setText("🎤");
+                Toast.makeText(SayuniKeyboardService.this,
+                    "Sikukusikia, jaribu tena", Toast.LENGTH_SHORT).show();
+            }
+            public void onResults(Bundle results) {
+                micBtn.setText("🎤");
+                List<String> heard = results.getStringArrayList(
+                    SpeechRecognizer.RESULTS_RECOGNITION);
+                if (heard != null && !heard.isEmpty()) {
+                    InputConnection ic = getCurrentInputConnection();
+                    if (ic != null) {
+                        ic.commitText(heard.get(0) + " ", 1);
+                        updateSuggestions();
+                    }
+                }
+            }
+            public void onPartialResults(Bundle p) {}
+            public void onEvent(int t, Bundle p) {}
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+            swToOther ? "sw-TZ" : otherLang());
+        recognizer.startListening(intent);
+    }
+
+    private void saveClip(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        List<String> list = new ArrayList<>();
+        list.add(text);
+        for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
+            if (!s.isEmpty() && !s.equals(text) && list.size() < 10) list.add(s);
+        }
+        prefs().edit().putString("clipHistory",
+            String.join("\u0001", list)).apply();
+    }
+
     private void pasteClipboard() {
         ClipboardManager cm =
             (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -333,6 +561,7 @@ public class SayuniKeyboardService extends InputMethodService {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null && text != null) {
                 ic.commitText(text, 1);
+                saveClip(text.toString());
                 updateSuggestions();
                 return;
             }
@@ -340,18 +569,18 @@ public class SayuniKeyboardService extends InputMethodService {
         Toast.makeText(this, "Clipboard haina kitu", Toast.LENGTH_SHORT).show();
     }
 
-    private void copyAll() {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
-        CharSequence before = ic.getTextBeforeCursor(2000, 0);
-        CharSequence after = ic.getTextAfterCursor(2000, 0);
-        String all = (before == null ? "" : before.toString())
-                   + (after == null ? "" : after.toString());
-        if (all.isEmpty()) return;
-        ClipboardManager cm =
-            (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("sayuni", all));
-        Toast.makeText(this, "Imecopiwa 📋", Toast.LENGTH_SHORT).show();
+    private void showClipboardHistory() {
+        barMode = 1;
+        barItems.clear();
+        for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
+            if (!s.isEmpty()) barItems.add(s);
+        }
+        if (barItems.isEmpty()) {
+            Toast.makeText(this, "Hakuna historia bado", Toast.LENGTH_SHORT).show();
+            barMode = 0;
+            return;
+        }
+        refreshBar();
     }
 
     private String currentWord() {
@@ -366,44 +595,65 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void updateSuggestions() {
+        if (barMode != 0) return;
         String cur = currentWord();
-        List<String> found = new ArrayList<>();
+        barItems.clear();
         if (!cur.isEmpty()) {
             String lower = cur.toLowerCase();
             for (String w : prefs().getString("learned", "").split(",")) {
-                if (w.startsWith(lower) && !w.equals(lower) && !found.contains(w)) {
-                    found.add(w);
-                }
-                if (found.size() == 3) break;
+                if (w.startsWith(lower) && !w.equals(lower)
+                        && !barItems.contains(w)) barItems.add(w);
+                if (barItems.size() == 3) break;
             }
-            if (found.size() < 3) {
+            if (barItems.size() < 3) {
                 for (String w : DICT) {
                     if (w.toLowerCase().startsWith(lower)
                             && !w.equalsIgnoreCase(cur)
-                            && !found.contains(w)) {
-                        found.add(w);
-                    }
-                    if (found.size() == 3) break;
+                            && !barItems.contains(w)) barItems.add(w);
+                    if (barItems.size() == 3) break;
                 }
             }
         }
-        for (int i = 0; i < suggestionBtns.size(); i++) {
-            suggestionBtns.get(i).setText(i < found.size() ? found.get(i) : "");
+        refreshBar();
+    }
+
+    private void autocorrectAndLearn() {
+        String cur = currentWord();
+        if (cur.length() < 3) return;
+        String lower = cur.toLowerCase();
+        for (String w : DICT) if (w.equalsIgnoreCase(cur)) { learnWord(lower); return; }
+        for (String w : prefs().getString("learned", "").split(","))
+            if (w.equals(lower)) return;
+        String best = null;
+        for (String w : DICT) {
+            if (Math.abs(w.length() - lower.length()) <= 1
+                    && editDistance(lower, w.toLowerCase()) == 1) {
+                best = w;
+                break;
+            }
+        }
+        if (best != null) {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) {
+                ic.deleteSurroundingText(cur.length(), 0);
+                ic.commitText(best, 1);
+            }
+        } else {
+            learnWord(lower);
         }
     }
 
-    private void pickSuggestion(String word) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
-        ic.deleteSurroundingText(currentWord().length(), 0);
-        ic.commitText(word + " ", 1);
-        learnWord(word.toLowerCase());
-        updateSuggestions();
-    }
-
-    private void learnCurrentWord() {
-        String cur = currentWord().toLowerCase();
-        if (cur.length() > 2) learnWord(cur);
+    private int editDistance(String a, String b) {
+        int[][] d = new int[a.length() + 1][b.length() + 1];
+        for (int i = 0; i <= a.length(); i++) d[i][0] = i;
+        for (int j = 0; j <= b.length(); j++) d[0][j] = j;
+        for (int i = 1; i <= a.length(); i++)
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                d[i][j] = Math.min(Math.min(d[i-1][j] + 1, d[i][j-1] + 1),
+                    d[i-1][j-1] + cost);
+            }
+        return d[a.length()][b.length()];
     }
 
     private void learnWord(String word) {
@@ -416,11 +666,10 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void showEffect(Button b) {
-        if (b.getText().length() == 0) return;
+        if (b.getText().length() == 0 || emojiMode) return;
         int effect = prefs().getInt("effect", 0);
         int[] loc = new int[2];
         b.getLocationOnScreen(loc);
-
         if (effect == 3) {
             RippleView rv = new RippleView();
             PopupWindow pw = new PopupWindow(rv, dp(90), dp(90), false);
@@ -431,7 +680,6 @@ public class SayuniKeyboardService extends InputMethodService {
             handler.postDelayed(pw::dismiss, 500);
             return;
         }
-
         String label;
         if (effect == 0) label = b.getText().toString();
         else if (effect == 1) label = "⭐✨💫";
@@ -439,22 +687,18 @@ public class SayuniKeyboardService extends InputMethodService {
         else if (effect == 4) label = "🎉🎊";
         else if (effect == 5) label = "❤️💖";
         else label = "⚡⚡";
-
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextSize(effect == 0 ? 34 : 24);
         tv.setTextColor(Color.WHITE);
         tv.setGravity(Gravity.CENTER);
         if (effect == 0) tv.setBackgroundColor(Color.parseColor("#00c853"));
-
         PopupWindow pw = new PopupWindow(tv, dp(80), dp(64), false);
         pw.setBackgroundDrawable(
             new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         pw.showAtLocation(rootView, Gravity.NO_GRAVITY,
             loc[0] + b.getWidth() / 2 - dp(40), loc[1] - dp(66));
-
-        tv.setScaleX(0.4f);
-        tv.setScaleY(0.4f);
+        tv.setScaleX(0.4f); tv.setScaleY(0.4f);
         tv.animate().scaleX(1.3f).scaleY(1.3f).translationY(-dp(24)).alpha(0f)
             .setDuration(450).start();
         handler.postDelayed(pw::dismiss, 470);
@@ -463,24 +707,20 @@ public class SayuniKeyboardService extends InputMethodService {
     private class RippleView extends View {
         private float radius = 4;
         private final Paint paint = new Paint();
-
         RippleView() {
             super(SayuniKeyboardService.this);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(3));
             paint.setColor(Color.parseColor("#00e5ff"));
             handler.post(new Runnable() {
-                @Override
-                public void run() {
+                @Override public void run() {
                     radius += dp(4);
                     invalidate();
                     if (radius < dp(44)) handler.postDelayed(this, 30);
                 }
             });
         }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
+        @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, paint);
             paint.setAlpha(120);
@@ -502,50 +742,41 @@ public class SayuniKeyboardService extends InputMethodService {
         }
         int alpha = prefs().getInt("wallPercent", 100) * 255 / 100;
         int w = getResources().getDisplayMetrics().widthPixels;
-        int h = dp(360);
-
+        int h = dp(420);
         Bitmap canvasBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(canvasBmp);
         c.drawColor(Color.parseColor("#0f172a"));
         Paint paint = new Paint();
         paint.setAlpha(alpha);
         paint.setFilterBitmap(true);
-
         float scale = Math.max((float) w / bmp.getWidth(),
                                (float) h / bmp.getHeight());
         int dw = (int) (bmp.getWidth() * scale);
         int dh = (int) (bmp.getHeight() * scale);
         Bitmap scaled = Bitmap.createScaledBitmap(bmp, dw, dh, true);
         c.drawBitmap(scaled, (w - dw) / 2f, (h - dh) / 2f, paint);
-
         root.setBackground(new BitmapDrawable(getResources(), canvasBmp));
     }
 
     private void applyStyle() {
         int shape = prefs().getInt("keyShape", 2);
         int font = prefs().getInt("font", 0);
+        int base = keyColors[prefs().getInt("keyColor", 0) % keyColors.length];
         boolean hasWall = new File(getFilesDir(), "wallpaper.jpg").exists();
-
         Typeface tf;
         if (font == 1) tf = Typeface.create(Typeface.SERIF, Typeface.ITALIC);
         else if (font == 2) tf = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
         else if (font == 3) tf = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL);
         else tf = Typeface.DEFAULT;
-
+        int keyColor = hasWall
+            ? Color.argb(150, Color.red(base), Color.green(base), Color.blue(base))
+            : base;
         for (Button b : allKeys) {
             b.setTypeface(tf);
             b.setElevation(0);
             b.setStateListAnimator(null);
-            if (b == translateBtn) {
-                b.setBackground(MainActivity.shapeDrawable(
-                    shape, Color.parseColor("#00c853")));
-            } else if (hasWall) {
-                b.setBackground(MainActivity.shapeDrawable(
-                    shape, Color.argb(140, 30, 41, 59)));
-            } else {
-                b.setBackground(MainActivity.shapeDrawable(
-                    shape, Color.parseColor("#1e293b")));
-            }
+            b.setBackground(MainActivity.shapeDrawable(shape,
+                b == translateBtn ? Color.parseColor("#00c853") : keyColor));
         }
     }
 
@@ -555,10 +786,8 @@ public class SayuniKeyboardService extends InputMethodService {
         b.setTextColor(Color.WHITE);
         b.setTextSize(16);
         b.setAllCaps(false);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setMinHeight(0); b.setMinimumHeight(0);
         b.setPadding(0, 0, 0, 0);
         b.setElevation(0);
         b.setStateListAnimator(null);
@@ -576,14 +805,21 @@ public class SayuniKeyboardService extends InputMethodService {
 
     private void type(String s) {
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) {
-            ic.commitText(s, 1);
-            updateSuggestions();
-        }
+        if (ic != null) { ic.commitText(s, 1); updateSuggestions(); }
     }
 
-    private void resetTranslateBtn() {
-        translateBtn.setText(swToEn ? "🌍 SW → EN" : "🌍 EN → SW");
+    private String offlineTranslate(String text, String from) {
+        StringBuilder out = new StringBuilder();
+        for (String token : text.split("(?<=\\s)|(?=\\s)")) {
+            String clean = token.replaceAll("[^\\p{L}]", "").toLowerCase();
+            String hit = OFFLINE.get(from + ":" + clean);
+            if (hit != null && !clean.isEmpty()) {
+                out.append(token.replaceAll("(?i)" + clean, hit));
+            } else {
+                out.append(token);
+            }
+        }
+        return out.toString();
     }
 
     private void translate() {
@@ -596,69 +832,64 @@ public class SayuniKeyboardService extends InputMethodService {
             return;
         }
         String text = before.toString();
+        String from = swToOther ? "sw" : otherLang();
+        String to = swToOther ? otherLang() : "sw";
         translateBtn.setText("⏳ Inatafsiri...");
 
         new Thread(() -> {
+            String translated = null;
             try {
                 URL url = new URL("https://sayuni-voice.vercel.app/api/translate");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setDoOutput(true);
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(30000);
-
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(15000);
                 JSONObject body = new JSONObject();
                 body.put("text", text);
-                body.put("from", swToEn ? "sw" : "en");
-                body.put("to", swToEn ? "en" : "sw");
-
+                body.put("from", from);
+                body.put("to", to);
                 OutputStream os = conn.getOutputStream();
                 os.write(body.toString().getBytes(StandardCharsets.UTF_8));
                 os.close();
-
-                int code = conn.getResponseCode();
-                InputStream is = code == 200
-                    ? conn.getInputStream() : conn.getErrorStream();
-                BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(is, StandardCharsets.UTF_8));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-
-                if (code != 200) {
-                    handler.post(() -> {
-                        translateBtn.setText("❌ " + code);
-                        handler.postDelayed(this::resetTranslateBtn, 4000);
-                    });
-                    return;
+                if (conn.getResponseCode() == 200) {
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        conn.getInputStream(), StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) sb.append(line);
+                    translated = new JSONObject(sb.toString())
+                        .optString("translated", "");
+                    if (translated.isEmpty()) translated = null;
                 }
+            } catch (Exception ignored) {}
 
-                String translated =
-                    new JSONObject(sb.toString()).optString("translated", "");
-                if (translated.isEmpty()) {
-                    handler.post(() -> {
-                        translateBtn.setText("❌ Hakuna tafsiri");
-                        handler.postDelayed(this::resetTranslateBtn, 4000);
-                    });
-                    return;
+            boolean offline = false;
+            if (translated == null) {
+                if (from.equals("sw") || from.equals("en")) {
+                    translated = offlineTranslate(text, from);
+                    offline = true;
                 }
-
-                handler.post(() -> {
-                    InputConnection ic2 = getCurrentInputConnection();
-                    if (ic2 != null) {
-                        ic2.deleteSurroundingText(text.length(), 0);
-                        ic2.commitText(translated, 1);
-                    }
-                    resetTranslateBtn();
-                    updateSuggestions();
-                });
-            } catch (Exception e) {
-                handler.post(() -> {
-                    translateBtn.setText("❌ Mtandao");
-                    handler.postDelayed(this::resetTranslateBtn, 4000);
-                });
             }
+            final String result = translated;
+            final boolean wasOffline = offline;
+            handler.post(() -> {
+                if (result == null) {
+                    translateBtn.setText("❌ Hakuna internet");
+                    handler.postDelayed(this::resetTranslateBtn, 4000);
+                    return;
+                }
+                InputConnection ic2 = getCurrentInputConnection();
+                if (ic2 != null) {
+                    ic2.deleteSurroundingText(text.length(), 0);
+                    ic2.commitText(result, 1);
+                }
+                if (wasOffline) Toast.makeText(this,
+                    "Imetafsiri offline 📴", Toast.LENGTH_SHORT).show();
+                resetTranslateBtn();
+                updateSuggestions();
+            });
         }).start();
     }
 }
