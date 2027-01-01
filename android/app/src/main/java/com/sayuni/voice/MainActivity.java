@@ -1,5 +1,6 @@
 package com.sayuni.voice;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -7,6 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -17,6 +19,9 @@ import android.graphics.drawable.shapes.PathShape;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.inputmethod.InputMethodManager;
@@ -48,6 +53,8 @@ public class MainActivity extends Activity {
     private boolean fromShare = false;
     private ImageView previewWall;
     private TextView percentLabel;
+    private TextView micKey;
+    private SpeechRecognizer recognizer;
     private final List<TextView> previewKeys = new ArrayList<>();
 
     private SharedPreferences prefs() {
@@ -61,6 +68,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO}, 10);
+        }
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
@@ -84,9 +97,15 @@ public class MainActivity extends Activity {
         layout.addView(menuRow("1", "Washa keyboard", v ->
             startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
         layout.addView(menuRow("2", "Chagua keyboard", v -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            InputMethodManager imm =
+                (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             imm.showInputMethodPicker();
         }));
+
+        LinearLayout micRow = menuRow("🎤", "Jaribu sauti: sema, iandike", v ->
+            startVoiceTest());
+        micKey = (TextView) micRow.getChildAt(0);
+        layout.addView(micRow);
 
         layout.addView(section("🖼️ Wallpaper ya keyboard"));
         layout.addView(buildPreview());
@@ -136,7 +155,6 @@ public class MainActivity extends Activity {
             col.setGravity(Gravity.CENTER);
             col.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
             TextView k = smallKey(icons[i]);
             k.setOnClickListener(v -> {
                 prefs().edit().putInt("keyShape", shape).apply();
@@ -144,7 +162,6 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, names[shape], Toast.LENGTH_SHORT).show();
             });
             col.addView(k);
-
             TextView n = new TextView(this);
             n.setText(names[i]);
             n.setTextColor(Color.WHITE);
@@ -163,6 +180,75 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
         handleIntent(getIntent());
+    }
+
+    private void startVoiceTest() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO}, 10);
+            Toast.makeText(this, "Kubali microphone kwanza",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Sauti haipatikani kwenye simu hii",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (recognizer != null) recognizer.destroy();
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        micKey.setText("🔴");
+        Toast.makeText(this, "Sema sasa...", Toast.LENGTH_SHORT).show();
+
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            public void onReadyForSpeech(Bundle p) {}
+            public void onBeginningOfSpeech() {}
+            public void onRmsChanged(float v) {}
+            public void onBufferReceived(byte[] b) {}
+            public void onEndOfSpeech() { micKey.setText("🎤"); }
+            public void onError(int e) {
+                micKey.setText("🎤");
+                Toast.makeText(MainActivity.this,
+                    "Sikukusikia (kosa " + e + "), jaribu tena",
+                    Toast.LENGTH_LONG).show();
+            }
+            public void onResults(Bundle results) {
+                micKey.setText("🎤");
+                List<String> heard = results.getStringArrayList(
+                    SpeechRecognizer.RESULTS_RECOGNITION);
+                if (heard != null && !heard.isEmpty()) {
+                    String text = heard.get(0);
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("🎤 Nimesikia")
+                        .setMessage(text)
+                        .setPositiveButton("Copy", (d, w) -> {
+                            ClipboardManager cm = (ClipboardManager)
+                                getSystemService(Context.CLIPBOARD_SERVICE);
+                            cm.setPrimaryClip(
+                                ClipData.newPlainText("sauti", text));
+                            Toast.makeText(MainActivity.this,
+                                "Imecopiwa 📋", Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton("Funga", null)
+                        .show();
+                }
+            }
+            public void onPartialResults(Bundle p) {}
+            public void onEvent(int t, Bundle p) {}
+        });
+
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "sw-TZ");
+        recognizer.startListening(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (recognizer != null) recognizer.destroy();
+        super.onDestroy();
     }
 
     private TextView section(String text) {
@@ -191,11 +277,9 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(6), 0, dp(6));
-
         TextView k = smallKey(icon);
         k.setOnClickListener(click);
         row.addView(k);
-
         TextView n = new TextView(this);
         n.setText("  " + name);
         n.setTextColor(Color.WHITE);
