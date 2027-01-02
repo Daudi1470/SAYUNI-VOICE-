@@ -27,8 +27,10 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -54,12 +56,14 @@ public class SayuniKeyboardService extends InputMethodService {
     private boolean symbolsMode = false;
     private boolean symbolsPage2 = false;
     private boolean emojiMode = false;
+    private boolean clipMode = false;
     private int emojiCat = 0;
     private boolean swToOther = true;
     private Button translateBtn;
     private Button shiftBtn;
     private View rootView;
     private SpeechRecognizer recognizer;
+    private ClipboardManager clipboard;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Button> allKeys = new ArrayList<>();
     private final List<Button> barBtns = new ArrayList<>();
@@ -82,16 +86,47 @@ public class SayuniKeyboardService extends InputMethodService {
         {"«","»","“","”","‘","’","…","—","•","©"}
     };
 
-    private final String[] emojiCats = {"😀","❤️","🌹","💌","🎉","🐶","🍎","⚽"};
+    private final String[] emojiCats =
+        {"😀","❤️","🌹","💌","🏳️","🕌","◆","🎉","🐶","🍎","⚽","🚗","🎵","👕","🧎","🏠","🏃","👨‍👩‍👧"};
     private final String[][] emojis = {
-        "😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😴 😭 😡 🥺 😇 🤗 🤩 😋 🙃 😅 😉 😌 🥰 😏 🤨".split(" "),
-        "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💖 💗 💓 💞 💕 💌 💘 💝 💟 ♥️ ❣️ 💔 ❤️‍🔥 🫶 💋 💑".split(" "),
-        "🌹 🌷 🌸 🌺 🌻 🌼 💐 🌿 🍀 🌴 🌲 🌳 🍃 🍂 🌾 🌵 🪷 🪻 💮 🏵️ 🌰 🍁 🍄 🌍".split(" "),
+        ("😀 😁 😂 🤣 😃 😄 😅 😆 😉 😊 😋 😎 😍 😘 🥰 😗 😙 😚 🙂 🤗 🤩 🤔 🤨 😐 " +
+         "😑 😶 🙄 😏 😣 😥 😮 🤐 😯 😪 😫 😴 😌 😛 😜 😝 🤤 😒 😓 😔 😕 🙃 🤑 " +
+         "😲 ☹️ 🙁 😖 😞 😟 😤 😢 😭 😦 😧 😨 😩 🤯 😬 😰 😱 🥵 🥶 😳 🤪 😵 🥴 " +
+         "😡 😠 🤬 😷 🤒 🤕 🤢 🤮 🤧 😇 🥳 🥺 🤠 🤡 🤥 🤫 🤭 🧐 🤓 😈 👿 👹 👺 💀 👻 👽 🤖 💩").split(" "),
+        ("❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💖 💗 💓 💞 💕 💌 💘 💝 💟 ♥️ ❣️ 💔 ❤️‍🔥 ❤️‍🩹 🫶 " +
+         "💋 💑 👩‍❤️‍👨 👨‍❤️‍👨 👩‍❤️‍👩 💏 👫 👬 👭 🥰 😍 😘 🌹 💐 🎁 🍫 🧸 💍 👑 ✨").split(" "),
+        ("🌹 🌷 🌸 🌺 🌻 🌼 💐 🌿 🍀 🌴 🌲 🌳 🍃 🍂 🌾 🌵 🪷 🪻 💮 🏵️ 🌰 🍁 🍄 🌍 " +
+         "🌱 ☘️ 🎍 🎋 🌞 🌝 🌛 🌜 🌚 🌕 🌖 🌗 🌘 🌑 🌒 🌓 🌔 🌙 🌎 🌏 ⭐ 🌟 💫 ✨ ⚡ ☄️ 💥 🔥 🌪️ 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 💧 💦 ☔ ☂️ 🌊 🌫️").split(" "),
         null,
-        "🎉 🎊 🎂 🎁 🎈 🥳 👏 🙏 👍 👎 🔥 ✨ ⭐ 💫 🎶 🎵 💃 🕺 🏆 👑 💎 🚀 🌈 ☀️ 🌙".split(" "),
-        "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🦋 🐝 🐢".split(" "),
-        "🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥑 🍅 🥕 🌽 🍞 🧀 🍗 🍕 🍔 🍟".split(" "),
-        "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🏆 🥇 🚗 🚕 🚌 🚲 🏍️ ✈️ 🚢 🚁 ⛵ 🏠 🏢".split(" ")
+        ("🇹🇿 🇰🇪 🇺🇬 🇷🇼 🇧🇮 🇨🇩 🇿🇲 🇲🇼 🇲🇿 🇿🇦 🇳🇬 🇬🇭 🇪🇹 🇸🇴 🇸🇩 🇪🇬 🇲🇦 🇩🇿 🇹🇳 🇱🇾 " +
+         "🇦🇴 🇨🇲 🇨🇮 🇸🇳 🇲🇱 🇧🇫 🇳🇪 🇹🇩 🇿🇼 🇧🇼 🇳🇦 🇲🇬 🇸🇨 🇲🇺 🇰🇲 🇩🇯 🇪🇷 🇸🇸 🇨🇫 🇬🇦 " +
+         "🇺🇸 🇬🇧 🇨🇦 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇵🇹 🇳🇱 🇧🇪 🇨🇭 🇦🇹 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇵🇱 🇬🇷 🇹🇷 " +
+         "🇷🇺 🇺🇦 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇾🇪 🇮🇶 🇮🇷 🇮🇱 🇵🇸 🇯🇴 🇱🇧 🇸🇾 🇵🇰 🇮🇳 🇧🇩 🇱🇰 🇳🇵 " +
+         "🇨🇳 🇯🇵 🇰🇷 🇮🇩 🇲🇾 🇸🇬 🇹🇭 🇻🇳 🇵🇭 🇦🇺 🇳🇿 🇧🇷 🇦🇷 🇲🇽 🇨🇱 🇨🇴 🇵🇪 🇻🇪 🇨🇺 🇯🇲 " +
+         "🏳️ 🏴 🏁 🚩 🏳️‍🌈 🏴‍☠️").split(" "),
+        ("☪️ ✝️ ✡️ 🕉️ ☸️ 🔯 🕎 ☦️ 🛐 ⛪ 🕌 🕍 🛕 ⛩️ 📿 🙏 🤲 🧕 👳 🧔 👼 🕊️ " +
+         "☪ ✝ ☦ ☯ ☸ ✡ ☮ ♰ ♱ ⚜ 🔱 🕯️ 🪔 📖 📜 💒 🕋 🌙 ⭐ ☀️").split(" "),
+        ("● ○ ■ □ ▲ △ ▼ ▽ ◆ ◇ ★ ☆ ♥ ♠ ♣ ♦ ⬟ ⬢ ⬤ ⬛ ⬜ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 " +
+         "🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲 ▪️ ▫️ ◾ ◽ ◼️ ◻️ " +
+         "☮️ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ ☢️ ☣️ 📴 📳 ✴️ 🆚 💮 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ 💹 ❇️ ✳️ ❎ 🌐 Ⓜ️ 🌀 💤 🏧 🚾 ♿ 🅿️ 🛂 🛃 🛄 🛅 🚹 🚺 🚼 🚻 🚮 🎦 📶 🔣 ℹ️ 🔤 🔡 🔠 🆖 🆗 🆙 🆒 🆕 🆓 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔢 #️⃣ *️⃣ ▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ ⏩ ⏪ ⏫ ⏬ ◀️ 🔼 🔽 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ ↕️ ↔️ ↪️ ↩️ ⤴️ ⤵️ 🔀 🔁 🔂 🔄 🔃 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ ✔️ ☑️").split(" "),
+        ("🎉 🎊 🎂 🎁 🎈 🥳 👏 🙏 👍 👎 🔥 ✨ ⭐ 💫 🎶 🎵 💃 🕺 🏆 👑 💎 🚀 🌈 ☀️ 🌙 " +
+         "🎄 🎃 🎆 🎇 🧨 🎋 🎍 🎎 🎏 🎐 🎑 🧧 🎀 🎗️ 🎟️ 🎫 🎖️ 🏅 🥇 🥈 🥉 ⚽ ⚾ 🥎 🏀 🏐 🏈 🏉 🎾 🥏 🎳 🏏 🏑 🏒 🥍 🏓 🏸 🥊 🥋 🥅 ⛳ ⛸️ 🎣 🤿 🎽 🎿 🛷 🥌 🎯 🪀 🪁 🎱 🔮 🪄 🎮 🕹️ 🎰 🎲 🧩 🧸 🪅 🪆 ♠️ ♥️ ♦️ ♣️ ♟️ 🃏 🀄 🎴 🎭 🖼️ 🎨 🧵 🪡 🧶 🪢").split(" "),
+        ("🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🦋 🐝 🐢 " +
+         "🐺 🐗 🐴 🦄 🪱 🐛 🐌 🐞 🐜 🪰 🪲 🪳 🦟 🦗 🕷️ 🕸️ 🦂 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🦭 🐊 🐅 🐆 🦓 🦍 🦧 🦣 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🦬 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🦮 🐈 🪶 🐓 🦃 🦤 🦚 🦜 🦢 🦩 🕊️ 🐇 🦝 🦨 🦡 🦫 🦦 🦥 🐁 🐀 🐿️ 🦔").split(" "),
+        ("🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥑 🍅 🥕 🌽 🍞 🧀 🍗 🍕 🍔 🍟 " +
+         "🍏 🍈 🥝 🫒 🍆 🥔 🌶️ 🫑 🥒 🥬 🥦 🧄 🧅 🍄 🥜 🌰 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🍖 🥩 🥓 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦀 🦞 🦐 🦑 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🥤 🧋 🧃 🧉 🧊 🥢 🍽️ 🍴 🥄 🔪 🏺").split(" "),
+        ("⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎪 🤹 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🪗 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩").split(" "),
+        ("🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🏍️ 🛵 🚲 🛴 🛹 🛼 🚏 🛣️ 🛤️ 🛢️ ⛽ 🚨 🚥 🚦 🛑 🚧 ⚓ ⛵ 🛶 🚤 🛳️ ⛴️ 🛥️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸 🛎️ 🧳 ⌛ ⏳ ⌚ ⏰ ⏱️ ⏲️ 🕰️ 🕛 🕧 🕐 🕜 🕑 🕝 🕒 🕞 🕓 🕟 🕔 🕠 🕕 🕡 🕖 🕢 🕗 🕣 🕘 🕤 🕙 🕥 🕚 🕦 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘 🌙 🌚 🌛 🌜 🌡️ ☀️ 🌝 🌞 🪐 ⭐ 🌟 🌠 🌌 ☁️ ⛅ ⛈️ 🌤️ 🌥️ 🌦️ 🌧️ 🌨️ 🌩️ 🌪️ 🌫️ 🌬️ 🌀 🌈 🌂 ☂️ ☔ ⛱️ ⚡ ❄️ ☃️ ⛄ ☄️ 🔥 💧 🌊").split(" "),
+        ("🎵 🎶 🎼 🎤 🎧 📻 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 📯 🔔 🔕 📣 📢 💬 💭 🗯️ ♠️ ♣️ ♥️ ♦️ 🃏 🀄 🎴 🕐 🕑 🕒 🕓 🕔 🕕 🕖 🕗 🕘 🕙 🕚 🕛").split(" "),
+        ("👕 👖 👗 👘 🥻 🩱 🩲 🩳 👙 👚 👛 👜 👝 🛍️ 🎒 🩴 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 🪖 ⛑️ 📿 💄 💍 💎 🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕 🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 📱 📲 ☎️ 📞 📟 📠 🔋 🪫 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮 🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔 📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️ 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 💹 ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 📯 📊 📈 📉 🗒️ 🗓️ 📆 📅 🗑️ 📇 🗃️ 🗳️ 🗄️ 📋 📁 📂 🗂️ 🔖 🧷 🔗 📎 🖇️ 📐 📏 📌 📍 ✂️ 🖊️ 🖋️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔏 🔐 🔒 🔓").split(" "),
+        ("🧎 🧎‍♂️ 🧎‍♀️ 🙏 🤲 🧕 👳 👳‍♂️ 👳‍♀️ 🧔 👼 🕊️ 🛐 ☪️ ✝️ ✡️ 🕉️ ☸️ 📿 🕌 ⛪ 🕍 🛕 ⛩️ 🕋 " +
+         "🙇 🙇‍♂️ 🙇‍♀️ 👐 🫶 👏 🙌 👱‍♀️ 👱 👱‍♂️ 👨‍🦰 👩‍🦰 👨‍🦱 👩‍🦱 👨‍🦳 👩‍🦳 👨‍🦲 👩‍🦲 🧔‍♂️ 🧔‍♀️ 👴 👵 🧓 👲 🤵 🤵‍♂️ 🤵‍♀️ 👰 👰‍♂️ 👰‍♀️ 🤰 🫃 🫄 🤱 👩‍🍼 👨‍🍼 🧑‍🍼 🎅 🤶 🧑‍🎄 🦸 🦸‍♂️ 🦸‍♀️ 🦹 🦹‍♂️ 🦹‍♀️ 🧙 🧙‍♂️ 🧙‍♀️ 🧚 🧚‍♂️ 🧚‍♀️ 🧛 🧛‍♂️ 🧛‍♀️ 🧜 🧜‍♂️ 🧜‍♀️ 🧝 🧝‍♂️ 🧝‍♀️ 🧞 🧞‍♂️ 🧞‍♀️ 🧟 🧟‍♂️ 🧟‍♀️ 🧌").split(" "),
+        ("🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ ⛺ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 ♨️ 🎠 🎡 🎢 💈 🎪 " +
+         "🏘️ 🏚️ 🚂 🚃 🚄 🚅 🚆 🚇 🚈 🚉 🚊 🚝 🚞 🚋 🚌 🚍 🚎 🚐 🚑 🚒 🚓 🚔 🚕 🚖 🚗 🚘 🚙 🛻 🚚 🚛 🚜 🏎️ 🏍️ 🛵 🦽 🦼 🛺 🚲 🛴 🛹 🛼 🚏 🛣️ 🛤️ 🛢️ ⛽ 🚨 🚥 🚦 🛑 🚧 ⚓ 🛟 ⛵ 🛶 🚤 🛳️ ⛴️ 🛥️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸").split(" "),
+        ("🏃 🏃‍♂️ 🏃‍♀️ 🚶 🚶‍♂️ 🚶‍♀️ 🧍 🧍‍♂️ 🧍‍♀️ 🧎 🏋️ 🏋️‍♂️ 🏋️‍♀️ 🤸 🤸‍♂️ 🤸‍♀️ 🤾 🤾‍♂️ 🤾‍♀️ ⛹️ ⛹️‍♂️ ⛹️‍♀️ 🤺 🏇 🧘 🧘‍♂️ 🧘‍♀️ 🏄 🏄‍♂️ 🏄‍♀️ 🏊 🏊‍♂️ 🏊‍♀️ 🚣 🚣‍♂️ 🚣‍♀️ 🧗 🧗‍♂️ 🧗‍♀️ 🚴 🚴‍♂️ 🚴‍♀️ 🚵 🚵‍♂️ 🚵‍♀️ 🤼 🤼‍♂️ 🤼‍♀️ 🤽 🤽‍♂️ 🤽‍♀️ 🏌️ 🏌️‍♂️ 🏌️‍♀️ " +
+         "⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️").split(" "),
+        ("👨‍👩‍👧 👨‍👩‍👦 👨‍👩‍👧‍👦 👨‍👩‍👦‍👦 👨‍👩‍👧‍👧 👨‍👨‍👧 👨‍👨‍👦 👩‍👩‍👧 👩‍👩‍👦 👨‍👧 👨‍👦 👩‍👧 👩‍👦 👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵 🙍 🙍‍♂️ 🙍‍♀️ 🙎 🙎‍♂️ 🙎‍♀️ 🙅 🙅‍♂️ 🙅‍♀️ 🙆 🙆‍♂️ 🙆‍♀️ 💁 💁‍♂️ 💁‍♀️ 🙋 🙋‍♂️ 🙋‍♀️ 🧏 🧏‍♂️ 🧏‍♀️ 🙇 🙇‍♂️ 🙇‍♀️ 🤦 🤦‍♂️ 🤦‍♀️ 🤷 🤷‍♂️ 🤷‍♀️ " +
+         "👮 👮‍♂️ 👮‍♀️ 🕵️ 🕵️‍♂️ 🕵️‍♀️ 💂 💂‍♂️ 💂‍♀️ 🥷 👷 👷‍♂️ 👷‍♀️ 🫅 🤴 👸 👳 👳‍♂️ 👳‍♀️ 👲 🧕 🤵 🤵‍♂️ 🤵‍♀️ 👰 👰‍♂️ 👰‍♀️ 🤰 🫃 🫄 🤱 👩‍🍼 👨‍🍼 🧑‍🍼 👼 🎅 🤶 🧑‍🎄 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 🧌 💆 💆‍♂️ 💆‍♀️ 💇 💇‍♂️ 💇‍♀️ 🚶 🧍 🧎 🏃 💃 🕺 🕴️ 👯 👯‍♂️ 👯‍♀️ 🧖 🧖‍♂️ 🧖‍♀️ 🧗 🧗‍♂️ 🧗‍♀️ 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌 👭 👫 👬 💏 💑 👪 🗣️ 👤 👥 🫂 👣").split(" ")
     };
     private final String[] stickers = {
         "🌹❤️🌹", "💐💖💐", "🌸🥰🌸", "(づ｡◕‿‿◕｡)づ", "♡(˃͈ દ ˂͈ ༶ )",
@@ -99,7 +134,8 @@ public class SayuniKeyboardService extends InputMethodService {
         "✿◕ ‿ ◕✿", "🌺💕🌺", "💖🌹💖", "(◕‿◕)♡", "🌻☀️🌻",
         "❤️🌹❤️🌹❤️", "💐 Asante sana 💐", "(˘³˘)♥", "🌸💗🌸💗🌸",
         "🫶🌹🫶", "💝🌷💝", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "🌹✨🌹✨🌹",
-        "💕🌺💕", "🥰🌹🥰"
+        "💕🌺💕", "🥰🌹🥰", "🕌🤲🕌", "✝️🙏✝️", "🇹🇿❤️🇹🇿",
+        "🌙⭐ Ramadhan Kareem", "🎄✨ Merry Christmas", "🕊️ Amani 🕊️"
     };
 
     private final String[] langCodes = {"en","ar","fr","es","zh","pt","de","hi"};
@@ -165,6 +201,34 @@ public class SayuniKeyboardService extends InputMethodService {
             OFFLINE.put("sw:" + p[0].toLowerCase(), p[1]);
             OFFLINE.put("en:" + p[1].toLowerCase(), p[0]);
         }
+    }
+
+    private final ClipboardManager.OnPrimaryClipChangedListener clipListener = () -> {
+        String text = readClipboard();
+        if (text == null || text.trim().isEmpty()) return;
+        saveClip(text);
+        if (rootView != null && !clipMode) {
+            String firstLine = text.split("\n")[0];
+            if (firstLine.length() > 30) firstLine = firstLine.substring(0, 30) + "…";
+            barMode = 3;
+            barItems.clear();
+            barItems.add("📋 Umekopi: " + firstLine);
+            refreshBar();
+        }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) clipboard.addPrimaryClipChangedListener(clipListener);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (clipboard != null) clipboard.removePrimaryClipChangedListener(clipListener);
+        if (recognizer != null) recognizer.destroy();
+        super.onDestroy();
     }
 
     private SharedPreferences prefs() {
@@ -266,7 +330,8 @@ public class SayuniKeyboardService extends InputMethodService {
         }
         root.addView(bar);
 
-        if (emojiMode) buildEmoji(root);
+        if (clipMode) buildClipboard(root);
+        else if (emojiMode) buildEmoji(root);
         else if (symbolsMode) buildSymbols(root);
         else buildLetters(root);
 
@@ -275,21 +340,23 @@ public class SayuniKeyboardService extends InputMethodService {
 
         Button symBtn = key(symbolsMode ? "ABC" : "?123", 1.2f, 42);
         symBtn.setOnClickListener(v -> {
-            symbolsMode = !symbolsMode; emojiMode = false;
+            symbolsMode = !symbolsMode; emojiMode = false; clipMode = false;
             setInputView(onCreateInputView());
         });
         bottom.addView(symBtn);
 
         Button emojiBtn = key(emojiMode ? "ABC" : "😀", 0.9f, 42);
         emojiBtn.setOnClickListener(v -> {
-            emojiMode = !emojiMode; symbolsMode = false;
+            emojiMode = !emojiMode; symbolsMode = false; clipMode = false;
             setInputView(onCreateInputView());
         });
         bottom.addView(emojiBtn);
 
         Button clipBtn = key("📋", 0.9f, 42);
-        clipBtn.setOnClickListener(v -> pasteClipboard());
-        clipBtn.setOnLongClickListener(v -> { showClipboardHistory(); return true; });
+        clipBtn.setOnClickListener(v -> {
+            clipMode = !clipMode; emojiMode = false; symbolsMode = false;
+            setInputView(onCreateInputView());
+        });
         bottom.addView(clipBtn);
 
         Button comma = key(",", 0.7f, 42);
@@ -315,7 +382,8 @@ public class SayuniKeyboardService extends InputMethodService {
         root.addView(bottom);
         applyStyle();
         updateShiftVisual();
-        handler.post(this::updateSuggestions);
+        if (barMode == 3) refreshBar();
+        else handler.post(this::updateSuggestions);
         return root;
     }
 
@@ -339,6 +407,7 @@ public class SayuniKeyboardService extends InputMethodService {
                         ic.commitText((shift || capsLock)
                             ? letter.toUpperCase() : letter, 1);
                         if (shift && !capsLock) { shift = false; updateShiftVisual(); }
+                        barMode = 0;
                         updateSuggestions();
                     }
                 });
@@ -375,11 +444,15 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void buildEmoji(LinearLayout root) {
+        HorizontalScrollView catScroll = new HorizontalScrollView(this);
+        catScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout cats = new LinearLayout(this);
         cats.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < emojiCats.length; i++) {
             final int cat = i;
             Button b = key(emojiCats[i], 1f, 34);
+            b.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(34)));
+            if (cat == emojiCat) b.setTextColor(Color.parseColor("#00e676"));
             b.setOnClickListener(v -> {
                 emojiCat = cat;
                 setInputView(onCreateInputView());
@@ -387,12 +460,20 @@ public class SayuniKeyboardService extends InputMethodService {
             cats.addView(b);
         }
         Button del = key("⌫", 1f, 34);
+        del.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(34)));
         del.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) ic.deleteSurroundingText(2, 0);
         });
         cats.addView(del);
-        root.addView(cats);
+        catScroll.addView(cats);
+        root.addView(catScroll);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(168)));
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
 
         String[] items = emojiCat == 3 ? stickers : emojis[emojiCat];
         int perRow = emojiCat == 3 ? 4 : 8;
@@ -401,29 +482,150 @@ public class SayuniKeyboardService extends InputMethodService {
             row.setOrientation(LinearLayout.HORIZONTAL);
             for (int j = i; j < Math.min(i + perRow, items.length); j++) {
                 String item = items[j];
-                Button b = key(item, 1f, 38);
-                b.setTextSize(emojiCat == 3 ? 12 : 19);
+                Button b = key(item, 1f, 42);
+                b.setTextSize(emojiCat == 3 ? 12 : 20);
                 b.setOnClickListener(v -> type(item));
                 row.addView(b);
             }
-            root.addView(row);
+            for (int j = items.length; j < i + perRow; j++) {
+                TextView empty = new TextView(this);
+                empty.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
+                row.addView(empty);
+            }
+            grid.addView(row);
         }
+        scroll.addView(grid);
+        root.addView(scroll);
+    }
+
+    private List<String> clipHistory() {
+        List<String> list = new ArrayList<>();
+        String now = readClipboard();
+        if (now != null && !now.trim().isEmpty()) list.add(now);
+        for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
+            if (!s.isEmpty() && !list.contains(s)) list.add(s);
+        }
+        return list;
+    }
+
+    private void buildClipboard(LinearLayout root) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button title = key("📋 Clipboard: gusa kupaste", 3f, 34);
+        title.setTextSize(13);
+        header.addView(title);
+
+        Button clear = key("🗑️", 0.8f, 34);
+        clear.setOnClickListener(v -> {
+            prefs().edit().remove("clipHistory").apply();
+            setInputView(onCreateInputView());
+        });
+        header.addView(clear);
+
+        Button close = key("ABC", 1f, 34);
+        close.setOnClickListener(v -> {
+            clipMode = false;
+            setInputView(onCreateInputView());
+        });
+        header.addView(close);
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(168)));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        List<String> items = clipHistory();
+        if (items.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("\nHakuna ulichokopi bado.\nKopi kitu chochote, kitaonekana hapa.");
+            empty.setTextColor(Color.WHITE);
+            empty.setGravity(Gravity.CENTER);
+            list.addView(empty);
+        }
+        for (String item : items) {
+            Button b = key(item, 1f, 48);
+            b.setSingleLine(false);
+            b.setMaxLines(2);
+            b.setTextSize(14);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(10), dp(4), dp(10), dp(4));
+            b.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+            b.setOnClickListener(v -> {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) ic.commitText(item, 1);
+                clipMode = false;
+                barMode = 0;
+                setInputView(onCreateInputView());
+            });
+            b.setOnLongClickListener(v -> {
+                List<String> kept = new ArrayList<>();
+                for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
+                    if (!s.isEmpty() && !s.equals(item)) kept.add(s);
+                }
+                prefs().edit().putString("clipHistory",
+                    String.join("\u0001", kept)).apply();
+                Toast.makeText(this, "Imefutwa", Toast.LENGTH_SHORT).show();
+                setInputView(onCreateInputView());
+                return true;
+            });
+            list.addView(b);
+        }
+        scroll.addView(list);
+        root.addView(scroll);
     }
 
     private Button deleteKey() {
         Button del = key("⌫", 1.5f, 42);
-        del.setOnClickListener(v -> {
-            InputConnection ic = getCurrentInputConnection();
-            if (ic != null) { ic.deleteSurroundingText(1, 0); updateSuggestions(); }
-        });
-        del.setOnLongClickListener(v -> {
+        final boolean[] repeating = {false};
+        final Runnable[] repeat = new Runnable[1];
+        repeat[0] = () -> {
+            repeating[0] = true;
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) {
-                CharSequence before = ic.getTextBeforeCursor(500, 0);
-                if (before != null) ic.deleteSurroundingText(before.length(), 0);
+                CharSequence before = ic.getTextBeforeCursor(10000, 0);
+                if (before != null && before.length() > 0) {
+                    String text = before.toString();
+                    int end = text.length();
+                    while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
+                    int start = end;
+                    while (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) start--;
+                    int count = text.length() - start;
+                    if (count == 0) count = Math.min(20, text.length());
+                    ic.deleteSurroundingText(count, 0);
+                } else {
+                    CharSequence after = ic.getTextAfterCursor(10000, 0);
+                    if (after != null && after.length() > 0) {
+                        ic.deleteSurroundingText(0, Math.min(20, after.length()));
+                    }
+                }
                 updateSuggestions();
             }
-            return true;
+            handler.postDelayed(repeat[0], 70);
+        };
+        del.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                showEffect(del);
+                repeating[0] = false;
+                handler.postDelayed(repeat[0], 400);
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                handler.removeCallbacks(repeat[0]);
+                if (!repeating[0]) {
+                    InputConnection ic = getCurrentInputConnection();
+                    if (ic != null) {
+                        ic.deleteSurroundingText(1, 0);
+                        updateSuggestions();
+                    }
+                }
+                return true;
+            }
+            return false;
         });
         return del;
     }
@@ -467,12 +669,30 @@ public class SayuniKeyboardService extends InputMethodService {
     private void refreshBar() {
         for (int i = 0; i < barBtns.size(); i++) {
             String t = i < barItems.size() ? barItems.get(i) : "";
-            if (barMode == 1 && t.length() > 18) t = t.substring(0, 18) + "…";
             barBtns.get(i).setText(t);
+            if (barMode == 3 && i == 0) {
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    0, dp(30), 3f);
+                p.setMargins(dp(2), dp(1), dp(2), dp(1));
+                barBtns.get(i).setLayoutParams(p);
+                barBtns.get(i).setTextSize(13);
+            } else {
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    0, dp(30), 1f);
+                p.setMargins(dp(2), dp(1), dp(2), dp(1));
+                barBtns.get(i).setLayoutParams(p);
+                barBtns.get(i).setTextSize(15);
+            }
         }
     }
 
     private void onBarTap(int idx) {
+        if (barMode == 3) {
+            barMode = 0;
+            clipMode = true; emojiMode = false; symbolsMode = false;
+            setInputView(onCreateInputView());
+            return;
+        }
         if (idx >= barItems.size()) return;
         String item = barItems.get(idx);
         InputConnection ic = getCurrentInputConnection();
@@ -538,46 +758,27 @@ public class SayuniKeyboardService extends InputMethodService {
         recognizer.startListening(intent);
     }
 
+    private String readClipboard() {
+        if (clipboard == null) {
+            clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        }
+        if (clipboard != null && clipboard.hasPrimaryClip()
+                && clipboard.getPrimaryClip().getItemCount() > 0) {
+            CharSequence text = clipboard.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (text != null) return text.toString();
+        }
+        return null;
+    }
+
     private void saveClip(String text) {
         if (text == null || text.trim().isEmpty()) return;
         List<String> list = new ArrayList<>();
         list.add(text);
         for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
-            if (!s.isEmpty() && !s.equals(text) && list.size() < 10) list.add(s);
+            if (!s.isEmpty() && !s.equals(text) && list.size() < 20) list.add(s);
         }
         prefs().edit().putString("clipHistory",
             String.join("\u0001", list)).apply();
-    }
-
-    private void pasteClipboard() {
-        ClipboardManager cm =
-            (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null && cm.hasPrimaryClip()
-                && cm.getPrimaryClip().getItemCount() > 0) {
-            CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-            InputConnection ic = getCurrentInputConnection();
-            if (ic != null && text != null) {
-                ic.commitText(text, 1);
-                saveClip(text.toString());
-                updateSuggestions();
-                return;
-            }
-        }
-        Toast.makeText(this, "Clipboard haina kitu", Toast.LENGTH_SHORT).show();
-    }
-
-    private void showClipboardHistory() {
-        barMode = 1;
-        barItems.clear();
-        for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
-            if (!s.isEmpty()) barItems.add(s);
-        }
-        if (barItems.isEmpty()) {
-            Toast.makeText(this, "Hakuna historia bado", Toast.LENGTH_SHORT).show();
-            barMode = 0;
-            return;
-        }
-        refreshBar();
     }
 
     private String currentWord() {
@@ -663,7 +864,7 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private void showEffect(Button b) {
-        if (b.getText().length() == 0 || emojiMode) return;
+        if (b.getText().length() == 0 || emojiMode || clipMode) return;
         int effect = prefs().getInt("effect", 0);
         int[] loc = new int[2];
         b.getLocationOnScreen(loc);
