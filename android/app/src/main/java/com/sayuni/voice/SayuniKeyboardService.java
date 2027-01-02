@@ -47,6 +47,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class SayuniKeyboardService extends InputMethodService {
 
@@ -169,7 +171,56 @@ public class SayuniKeyboardService extends InputMethodService {
     ).split(" ");
 
     private static final Map<String,String> OFFLINE = new HashMap<>();
+    private static final Map<String,String> PHRASES = new HashMap<>();
     static {
+        String[][] phrases = {
+            {"habari yako","how are you"},{"habari za asubuhi","good morning"},
+            {"habari za mchana","good afternoon"},{"habari za jioni","good evening"},
+            {"usiku mwema","good night"},{"asante sana","thank you very much"},
+            {"karibu sana","you are very welcome"},{"samahani sana","I am very sorry"},
+            {"pole sana","I am so sorry"},{"hongera sana","many congratulations"},
+            {"siku njema","have a good day"},{"wiki njema","have a good week"},
+            {"safari njema","have a good journey"},{"kazi njema","good work"},
+            {"chakula kitamu","delicious food"},{"maji ya kunywa","drinking water"},
+            {"nyumba yangu","my house"},{"nyumba yako","your house"},
+            {"rafiki yangu","my friend"},{"rafiki yako","your friend"},
+            {"familia yangu","my family"},{"jina langu ni","my name is"},
+            {"jina lako nani","what is your name"},{"unatoka wapi","where are you from"},
+            {"ninatoka tanzania","I am from Tanzania"},{"unaishi wapi","where do you live"},
+            {"ninaishi dar es salaam","I live in Dar es Salaam"},
+            {"unaenda wapi","where are you going"},{"ninakwenda nyumbani","I am going home"},
+            {"ninakwenda kazini","I am going to work"},{"ninakwenda sokoni","I am going to the market"},
+            {"ninakwenda kanisani","I am going to church"},{"ninakwenda msikitini","I am going to the mosque"},
+            {"nitakuja kesho","I will come tomorrow"},{"utakuja lini","when will you come"},
+            {"tutaonana kesho","see you tomorrow"},{"tutaonana baadaye","see you later"},
+            {"nakupenda sana","I love you so much"},{"nakukumbuka sana","I miss you so much"},
+            {"Mungu akubariki","God bless you"},{"Mungu ni mwema","God is good"},
+            {"Yesu anakupenda","Jesus loves you"},{"amani ya Bwana","peace of the Lord"},
+            {"bei gani","how much is it"},{"bei ni ngapi","what is the price"},
+            {"ni ghali sana","it is very expensive"},{"punguza bei","reduce the price"},
+            {"nataka kununua","I want to buy"},{"nataka kuuza","I want to sell"},
+            {"tuma pesa","send money"},{"pokea pesa","receive money"},
+            {"nipigie simu","call me"},{"nitakupigia simu","I will call you"},
+            {"tuma ujumbe","send a message"},{"soma ujumbe","read the message"},
+            {"sielewi","I do not understand"},{"naelewa","I understand"},
+            {"sijui","I do not know"},{"najua","I know"},
+            {"naomba msaada","I need help"},{"unaweza kunisaidia","can you help me"},
+            {"subiri kidogo","wait a little"},{"haraka haraka","hurry up"},
+            {"pole pole","slowly"},{"sawa sawa","okay okay"},
+            {"hakuna shida","no problem"},{"hakuna matata","no worries"},
+            {"mambo vipi","how are things"},{"poa sana","very cool"},
+            {"freshi kabisa","totally fresh"},{"nipo salama","I am safe"},
+            {"upo salama","are you safe"},{"nina njaa","I am hungry"},
+            {"nina kiu","I am thirsty"},{"nimechoka sana","I am very tired"},
+            {"nina furaha","I am happy"},{"nina huzuni","I am sad"},
+            {"mwaka mpya","new year"},{"heri ya mwaka mpya","happy new year"},
+            {"heri ya krismasi","merry christmas"},{"siku ya kuzaliwa","birthday"},
+            {"heri ya siku ya kuzaliwa","happy birthday"}
+        };
+        for (String[] p : phrases) {
+            PHRASES.put("sw:" + p[0].toLowerCase(), p[1]);
+            PHRASES.put("en:" + p[1].toLowerCase(), p[0]);
+        }
         String[][] pairs = {
             {"habari","hello"},{"asante","thank you"},{"karibu","welcome"},
             {"ndiyo","yes"},{"hapana","no"},{"tafadhali","please"},
@@ -182,10 +233,10 @@ public class SayuniKeyboardService extends InputMethodService {
             {"kaka","brother"},{"mama","mother"},{"baba","father"},
             {"mtoto","child"},{"familia","family"},{"nyumbani","home"},
             {"kazini","work"},{"shuleni","school"},{"sokoni","market"},
-            {"kanisani","church"},{"maji","water"},{"chakula","food"},
-            {"pesa","money"},{"simu","phone"},{"gari","car"},{"safari","journey"},
-            {"kazi","work"},{"biashara","business"},{"bei","price"},
-            {"tuma","send"},{"pokea","receive"},{"angalia","look"},
+            {"kanisani","church"},{"msikitini","mosque"},{"maji","water"},
+            {"chakula","food"},{"pesa","money"},{"simu","phone"},{"gari","car"},
+            {"safari","journey"},{"kazi","work"},{"biashara","business"},
+            {"bei","price"},{"tuma","send"},{"pokea","receive"},{"angalia","look"},
             {"sikiliza","listen"},{"sema","say"},{"andika","write"},{"soma","read"},
             {"nenda","go"},{"njoo","come"},{"kaa","sit"},{"lala","sleep"},
             {"amka","wake up"},{"kula","eat"},{"kunywa","drink"},{"penda","love"},
@@ -195,7 +246,108 @@ public class SayuniKeyboardService extends InputMethodService {
             {"mimi","I"},{"wewe","you"},{"yeye","he"},{"sisi","we"},{"wao","they"},
             {"hapa","here"},{"pale","there"},{"wapi","where"},{"lini","when"},
             {"nani","who"},{"nini","what"},{"lakini","but"},{"pia","also"},
-            {"nakupenda","I love you"},{"kwaheri","goodbye"}
+            {"nakupenda","I love you"},{"kwaheri","goodbye"},
+            {"nyumba","house"},{"chumba","room"},{"mlango","door"},{"dirisha","window"},
+            {"meza","table"},{"kiti","chair"},{"kitanda","bed"},{"jiko","kitchen"},
+            {"choo","toilet"},{"bafu","bathroom"},{"ukuta","wall"},{"paa","roof"},
+            {"shule","school"},{"mwalimu","teacher"},{"mwanafunzi","student"},
+            {"kitabu","book"},{"kalenda","calendar"},{"saa","clock"},{"dakika","minute"},
+            {"wiki","week"},{"mwezi","month"},{"mwaka","year"},{"siku","day"},
+            {"jumatatu","monday"},{"jumanne","tuesday"},{"jumatano","wednesday"},
+            {"alhamisi","thursday"},{"ijumaa","friday"},{"jumamosi","saturday"},
+            {"jumapili","sunday"},{"januari","january"},{"februari","february"},
+            {"machi","march"},{"aprili","april"},{"mei","may"},{"juni","june"},
+            {"julai","july"},{"agosti","august"},{"septemba","september"},
+            {"oktoba","october"},{"novemba","november"},{"desemba","december"},
+            {"moja","one"},{"mbili","two"},{"tatu","three"},{"nne","four"},
+            {"tano","five"},{"sita","six"},{"saba","seven"},{"nane","eight"},
+            {"tisa","nine"},{"kumi","ten"},{"ishirini","twenty"},{"thelathini","thirty"},
+            {"arobaini","forty"},{"hamsini","fifty"},{"sitini","sixty"},
+            {"sabini","seventy"},{"themanini","eighty"},{"tisini","ninety"},
+            {"mia","hundred"},{"elfu","thousand"},{"milioni","million"},
+            {"mkate","bread"},{"wali","rice"},{"ugali","ugali"},{"nyama","meat"},
+            {"samaki","fish"},{"kuku","chicken"},{"mayai","eggs"},{"maziwa","milk"},
+            {"chai","tea"},{"kahawa","coffee"},{"sukari","sugar"},{"chumvi","salt"},
+            {"mafuta","oil"},{"matunda","fruits"},{"mboga","vegetables"},
+            {"ndizi","banana"},{"embe","mango"},{"machungwa","oranges"},
+            {"tufaha","apple"},{"zabibu","grapes"},{"tikiti","watermelon"},
+            {"nyanya","tomato"},{"kitunguu","onion"},{"viazi","potatoes"},
+            {"maharage","beans"},{"mchele","rice"},{"unga","flour"},
+            {"nguo","clothes"},{"shati","shirt"},{"suruali","trousers"},
+            {"gauni","dress"},{"viatu","shoes"},{"kofia","hat"},{"mkoba","bag"},
+            {"pete","ring"},{"mkufu","necklace"},
+            {"kichwa","head"},{"macho","eyes"},{"masikio","ears"},{"pua","nose"},
+            {"mdomo","mouth"},{"meno","teeth"},{"ulimi","tongue"},{"shingo","neck"},
+            {"mabega","shoulders"},{"mikono","hands"},{"miguu","legs"},
+            {"moyo","heart"},{"damu","blood"},{"ngozi","skin"},{"nywele","hair"},
+            {"tumbo","stomach"},{"mgongo","back"},{"kifua","chest"},
+            {"hospitali","hospital"},{"daktari","doctor"},{"muuguzi","nurse"},
+            {"dawa","medicine"},{"mgonjwa","patient"},{"ugonjwa","disease"},
+            {"homa","fever"},{"maumivu","pain"},{"jeraha","wound"},
+            {"barabara","road"},{"mji","town"},{"jiji","city"},{"kijiji","village"},
+            {"nchi","country"},{"dunia","world"},{"bahari","sea"},{"mto","river"},
+            {"ziwa","lake"},{"mlima","mountain"},{"msitu","forest"},{"shamba","farm"},
+            {"mti","tree"},{"ua","flower"},{"jua","sun"},{"nyota","star"},
+            {"anga","sky"},{"mvua","rain"},{"upepo","wind"},
+            {"moto","fire"},{"ardhi","land"},{"mchanga","sand"},{"jiwe","stone"},
+            {"mbwa","dog"},{"paka","cat"},{"ngombe","cow"},{"mbuzi","goat"},
+            {"kondoo","sheep"},{"farasi","horse"},{"punda","donkey"},
+            {"nguruwe","pig"},{"bata","duck"},{"ndege","bird"},
+            {"nyoka","snake"},{"simba","lion"},{"tembo","elephant"},
+            {"twiga","giraffe"},{"pundamilia","zebra"},{"kiboko","hippopotamus"},
+            {"mamba","crocodile"},{"tumbili","monkey"},{"sokwe","chimpanzee"},
+            {"treni","train"},{"basi","bus"},{"baiskeli","bicycle"},
+            {"pikipiki","motorcycle"},{"mashua","boat"},{"meli","ship"},
+            {"uwanja","field"},{"soko","market"},{"duka","shop"},{"benki","bank"},
+            {"ofisi","office"},{"hoteli","hotel"},{"mgahawa","restaurant"},
+            {"kununua","buy"},{"kuuza","sell"},{"kulipa","pay"},{"kukopa","borrow"},
+            {"kufanya","do"},{"kutengeneza","make"},{"kujenga","build"},
+            {"kufungua","open"},{"kufunga","close"},{"kuanza","start"},
+            {"kumaliza","finish"},{"kuendelea","continue"},{"kusimama","stop"},
+            {"kutembea","walk"},{"kukimbia","run"},{"kuruka","jump"},
+            {"kucheza","play"},{"kuimba","sing"},{"kucheka","laugh"},
+            {"kulia","cry"},{"kutabasamu","smile"},{"kufikiria","think"},
+            {"kujua","know"},{"kuelewa","understand"},{"kukumbuka","remember"},
+            {"kusahau","forget"},{"kutaka","want"},{"kuhitaji","need"},
+            {"kupenda","like"},{"kuchukia","hate"},{"kuogopa","fear"},
+            {"kutumaini","hope"},{"kuamini","believe"},{"kuomba","pray"},
+            {"kushukuru","thank"},{"kusamehe","forgive"},{"kusaidia","help"},
+            {"kufundisha","teach"},{"kujifunza","learn"},
+            {"kupumzika","rest"},{"kusafiri","travel"},{"kurudi","return"},
+            {"kuondoka","leave"},{"kufika","arrive"},{"kuingia","enter"},
+            {"kutoka","exit"},{"kupanda","climb"},{"kushuka","descend"},
+            {"kubwa","big"},{"ndogo","small"},{"ndefu","long"},{"fupi","short"},
+            {"mpya","new"},{"kuukuu","old"},{"nzito","heavy"},{"nyepesi","light"},
+            {"haraka","fast"},{"polepole","slow"},{"ngumu","hard"},{"rahisi","easy"},
+            {"muhimu","important"},{"hatari","dangerous"},{"salama","safe"},
+            {"safi","clean"},{"chafu","dirty"},{"tamu","sweet"},{"chungu","bitter"},
+            {"kali","hot"},{"baridi","cold"},{"joto","warm"},{"giza","dark"},
+            {"mwanga","light"},{"nyekundu","red"},{"bluu","blue"},{"kijani","green"},
+            {"njano","yellow"},{"nyeusi","black"},{"nyeupe","white"},
+            {"kahawia","brown"},{"zambarau","purple"},{"waridi","pink"},
+            {"dhahabu","gold"},{"fedha","silver"},{"shaba","copper"},
+            {"kwa sababu","because"},{"kabla","before"},{"baada","after"},
+            {"wakati","when"},{"mpaka","until"},{"tangu","since"},
+            {"ingawa","although"},{"ikiwa","if"},{"au","or"},{"na","and"},
+            {"bila","without"},{"pamoja","together"},{"pekee","alone"},
+            {"juu","up"},{"chini","down"},{"ndani","inside"},{"nje","outside"},
+            {"mbele","front"},{"nyuma","back"},{"kushoto","left"},{"kulia","right"},
+            {"karibu","near"},{"mbali","far"},{"kati","middle"},
+            {"yangu","my"},{"yako","your"},{"yake","his"},{"yetu","our"},
+            {"yenu","your"},{"yao","their"},{"hii","this"},{"hiyo","that"},
+            {"hizi","these"},{"hizo","those"},{"yote","all"},{"kila","every"},
+            {"baadhi","some"},{"hakuna","none"},{"mtu","person"},{"watu","people"},
+            {"mwanaume","man"},{"mwanamke","woman"},{"mvulana","boy"},
+            {"msichana","girl"},{"mzee","elder"},
+            {"kijana","youth"},{"mgeni","guest"},{"jirani","neighbour"},
+            {"mchungaji","pastor"},{"padri","priest"},{"imamu","imam"},
+            {"sheikh","sheikh"},{"askofu","bishop"},{"nabii","prophet"},
+            {"malaika","angel"},{"shetani","devil"},{"roho","spirit"},
+            {"mbinguni","heaven"},{"duniani","earth"},{"msalaba","cross"},
+            {"biblia","bible"},{"qurani","quran"},{"kanisa","church"},
+            {"msikiti","mosque"},{"ibada","worship"},{"sadaka","offering"},
+            {"zaka","tithe"},{"funga","fast"},{"krismasi","christmas"},
+            {"pasaka","easter"},{"ramadhani","ramadan"},{"eid","eid"}
         };
         for (String[] p : pairs) {
             OFFLINE.put("sw:" + p[0].toLowerCase(), p[1]);
@@ -268,17 +420,12 @@ public class SayuniKeyboardService extends InputMethodService {
         translateBtn = key("", 1.7f, 32);
         resetTranslateBtn();
         translateBtn.setOnClickListener(v -> translate());
+        translateBtn.setOnLongClickListener(v -> { showLangMenu(); return true; });
         top.addView(translateBtn);
 
         Button dirBtn = key("⇄", 0.55f, 32);
         dirBtn.setOnClickListener(v -> { swToOther = !swToOther; resetTranslateBtn(); });
-        dirBtn.setOnLongClickListener(v -> {
-            int i = (prefs().getInt("langIdx", 0) + 1) % langCodes.length;
-            prefs().edit().putInt("langIdx", i).apply();
-            resetTranslateBtn();
-            Toast.makeText(this, "Lugha: " + otherName(), Toast.LENGTH_SHORT).show();
-            return true;
-        });
+        dirBtn.setOnLongClickListener(v -> { showLangMenu(); return true; });
         top.addView(dirBtn);
 
         Button micBtn = key("🎤", 0.55f, 32);
@@ -708,6 +855,58 @@ public class SayuniKeyboardService extends InputMethodService {
         updateSuggestions();
     }
 
+    private void showLangMenu() {
+        String[] names = {"🇬🇧 English", "🇸🇦 العربية Arabic", "🇫🇷 Français French",
+            "🇪🇸 Español Spanish", "🇨🇳 中文 Chinese", "🇵🇹 Português Portuguese",
+            "🇩🇪 Deutsch German", "🇮🇳 हिन्दी Hindi"};
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setBackgroundColor(Color.parseColor("#111827"));
+        list.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+        TextView title = new TextView(this);
+        title.setText("🌍 Chagua lugha");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16);
+        title.setPadding(dp(8), dp(6), dp(8), dp(10));
+        list.addView(title);
+
+        PopupWindow pw = new PopupWindow(list, dp(240),
+            LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        pw.setBackgroundDrawable(
+            new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        pw.setElevation(dp(8));
+
+        int current = prefs().getInt("langIdx", 0);
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            Button b = new Button(this);
+            b.setText((i == current ? "✅ " : "     ") + names[i]);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(15);
+            b.setAllCaps(false);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(12), 0, dp(12), 0);
+            b.setBackground(MainActivity.shapeDrawable(2,
+                i == current ? Color.parseColor("#00c853")
+                             : Color.parseColor("#1e293b")));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+            p.setMargins(0, dp(2), 0, dp(2));
+            b.setLayoutParams(p);
+            b.setOnClickListener(v -> {
+                prefs().edit().putInt("langIdx", idx).apply();
+                resetTranslateBtn();
+                pw.dismiss();
+                Toast.makeText(this, "Lugha: " + names[idx],
+                    Toast.LENGTH_SHORT).show();
+            });
+            list.addView(b);
+        }
+        pw.showAtLocation(rootView, Gravity.BOTTOM | Gravity.START,
+            dp(8), dp(120));
+    }
+
     private void startVoice(Button micBtn) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -775,7 +974,7 @@ public class SayuniKeyboardService extends InputMethodService {
         List<String> list = new ArrayList<>();
         list.add(text);
         for (String s : prefs().getString("clipHistory", "").split("\u0001")) {
-            if (!s.isEmpty() && !s.equals(text) && list.size() < 20) list.add(s);
+            if (!s.isEmpty() && !list.contains(s) && list.size() < 20) list.add(s);
         }
         prefs().edit().putString("clipHistory",
             String.join("\u0001", list)).apply();
@@ -1008,15 +1207,43 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private String offlineTranslate(String text, String from) {
+        List<String> tokens = new ArrayList<>();
+        Matcher m = Pattern.compile("\\p{L}+|[^\\p{L}]+").matcher(text);
+        while (m.find()) tokens.add(m.group());
         StringBuilder out = new StringBuilder();
-        for (String token : text.split("(?<=\\s)|(?=\\s)")) {
-            String clean = token.replaceAll("[^\\p{L}]", "").toLowerCase();
-            String hit = OFFLINE.get(from + ":" + clean);
-            if (hit != null && !clean.isEmpty()) {
-                out.append(token.replaceAll("(?i)" + clean, hit));
-            } else {
+        int i = 0;
+        while (i < tokens.size()) {
+            String token = tokens.get(i);
+            if (!token.matches("\\p{L}+")) {
                 out.append(token);
+                i++;
+                continue;
             }
+            boolean matched = false;
+            for (int len = 5; len >= 2 && !matched; len--) {
+                List<String> words = new ArrayList<>();
+                int j = i;
+                while (words.size() < len && j < tokens.size()) {
+                    String t = tokens.get(j);
+                    if (t.matches("\\p{L}+")) words.add(t.toLowerCase());
+                    else if (!t.trim().isEmpty()) break;
+                    j++;
+                }
+                if (words.size() == len) {
+                    String phrase = String.join(" ", words);
+                    String hit = PHRASES.get(from + ":" + phrase);
+                    if (hit == null) hit = OFFLINE.get(from + ":" + phrase);
+                    if (hit != null) {
+                        out.append(hit);
+                        i = j;
+                        matched = true;
+                    }
+                }
+            }
+            if (matched) continue;
+            String hit = OFFLINE.get(from + ":" + token.toLowerCase());
+            out.append(hit != null ? hit : token);
+            i++;
         }
         return out.toString();
     }
