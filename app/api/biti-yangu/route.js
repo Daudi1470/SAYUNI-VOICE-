@@ -1,51 +1,70 @@
-export const maxDuration = 300;
+export const maxDuration = 60;
 
 export async function POST(req) {
   try {
     const form = await req.formData();
-    const biti = form.get("biti");
-    const wimbo = form.get("wimbo");
-    const sauti = form.get("sauti");
+    const script = (form.get("script") || "").toString().trim();
     const plan = form.get("plan") || "kawaida";
 
-    if (!biti || !wimbo || !sauti) {
-      return Response.json(
-        { error: "Pakia biti, wimbo na sauti yako" },
-        { status: 400 }
-      );
+    if (!script) {
+      return Response.json({ error: "Andika script kwanza" }, { status: 400 });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return Response.json({ error: "GEMINI_API_KEY haipo Vercel" }, { status: 500 });
     }
 
-    const gpuUrl = process.env.GPU_BITI_URL;
-    if (!gpuUrl) {
+    const model = plan === "premium"
+      ? process.env.GEMINI_MODEL_PREMIUM
+      : process.env.GEMINI_MODEL_KAWAIDA;
+
+    if (!model) {
       return Response.json(
-        { error: "GPU bado haijaunganishwa, GPU_BITI_URL haipo Vercel" },
+        { error: "Model ya Gemini haijaseviwa Vercel" },
         { status: 500 }
       );
     }
 
-    const gpuForm = new FormData();
-    gpuForm.append("biti", biti);
-    gpuForm.append("wimbo", wimbo);
-    gpuForm.append("sauti", sauti);
-    gpuForm.append("plan", plan);
+    const maagizo = `Wewe ni mpangaji wa nyimbo za Kiswahili.
+Pangilia script hii ya wimbo kiotomatiki:
+- Kama haijafuata mizani, irekebishe mistari iwe na mizani inayolingana, inayoweza kuimbwa kwa biti moja
+- Panga kwa muundo: Beti 1, Kiitikio, Beti 2, Kiitikio, Daraja kama inafaa
+- Hifadhi maana na maneno ya mwandishi, usibadilishe ujumbe
+- Kama kiitikio kimeandikwa mara moja, kirudie mahali pake
+- Toa script iliyopangiliwa tu, bila maelezo yako
 
-    const res = await fetch(gpuUrl, {
-      method: "POST",
-      body: gpuForm,
-    });
+Script:
+${script}`;
 
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: maagizo }],
+            },
+          ],
+        }),
+      }
+    );
+
+    const data = await res.json();
     if (!res.ok) {
-      const text = await res.text();
-      return Response.json(
-        { error: "GPU imeshindwa: " + text.slice(0, 300) },
-        { status: 502 }
-      );
+      throw new Error(data.error?.message || "Imeshindwa kupangilia");
     }
 
-    const audio = await res.arrayBuffer();
-    return new Response(audio, {
-      headers: { "Content-Type": "audio/mpeg" },
-    });
+    const iliyopangiliwa =
+      data.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text)
+        .join("") || "";
+
+    if (!iliyopangiliwa.trim()) {
+      throw new Error("AI haikurudisha script");
+    }
+
+    return Response.json({ script: iliyopangiliwa.trim() });
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }
