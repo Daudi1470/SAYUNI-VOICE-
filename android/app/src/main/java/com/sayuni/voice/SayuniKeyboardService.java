@@ -36,7 +36,6 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -66,7 +65,7 @@ public class SayuniKeyboardService extends InputMethodService {
     private final List<Button> barBtns = new ArrayList<>();
     private final List<Button> letterBtns = new ArrayList<>();
     private final List<String> barItems = new ArrayList<>();
-    private int barMode = 0; // 0 mapendekezo, 1 clipboard, 2 herufi maalum
+    private int barMode = 0;
 
     private final String[] rows = {"1234567890","qwertyuiop","asdfghjkl","zxcvbnm"};
 
@@ -160,7 +159,7 @@ public class SayuniKeyboardService extends InputMethodService {
             {"mimi","I"},{"wewe","you"},{"yeye","he"},{"sisi","we"},{"wao","they"},
             {"hapa","here"},{"pale","there"},{"wapi","where"},{"lini","when"},
             {"nani","who"},{"nini","what"},{"lakini","but"},{"pia","also"},
-            {"nakupenda","I love you"},{"kwaheri","goodbye"},{"usiku mwema","good night"}
+            {"nakupenda","I love you"},{"kwaheri","goodbye"}
         };
         for (String[] p : pairs) {
             OFFLINE.put("sw:" + p[0].toLowerCase(), p[1]);
@@ -195,19 +194,19 @@ public class SayuniKeyboardService extends InputMethodService {
         allKeys.clear(); barBtns.clear(); letterBtns.clear();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(4), dp(6), dp(4), dp(6));
+        root.setPadding(dp(3), dp(3), dp(3), dp(3));
         rootView = root;
         applyWallpaper(root);
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
 
-        translateBtn = key("", 1.7f, 40);
+        translateBtn = key("", 1.7f, 32);
         resetTranslateBtn();
         translateBtn.setOnClickListener(v -> translate());
         top.addView(translateBtn);
 
-        Button dirBtn = key("⇄", 0.55f, 40);
+        Button dirBtn = key("⇄", 0.55f, 32);
         dirBtn.setOnClickListener(v -> { swToOther = !swToOther; resetTranslateBtn(); });
         dirBtn.setOnLongClickListener(v -> {
             int i = (prefs().getInt("langIdx", 0) + 1) % langCodes.length;
@@ -218,11 +217,11 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(dirBtn);
 
-        Button micBtn = key("🎤", 0.55f, 40);
+        Button micBtn = key("🎤", 0.55f, 32);
         micBtn.setOnClickListener(v -> startVoice(micBtn));
         top.addView(micBtn);
 
-        Button styleBtn = key("🎨", 0.55f, 40);
+        Button styleBtn = key("🎨", 0.55f, 32);
         styleBtn.setOnClickListener(v -> {
             int s = (prefs().getInt("keyShape", 2) + 1) % 4;
             prefs().edit().putInt("keyShape", s).apply();
@@ -230,7 +229,7 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(styleBtn);
 
-        Button colorBtn = key("🌈", 0.55f, 40);
+        Button colorBtn = key("🌈", 0.55f, 32);
         colorBtn.setOnClickListener(v -> {
             int c = (prefs().getInt("keyColor", 0) + 1) % keyColors.length;
             prefs().edit().putInt("keyColor", c).apply();
@@ -238,7 +237,7 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(colorBtn);
 
-        Button fontBtn = key("✍️", 0.55f, 40);
+        Button fontBtn = key("✍️", 0.55f, 32);
         fontBtn.setOnClickListener(v -> {
             int f = (prefs().getInt("font", 0) + 1) % 4;
             prefs().edit().putInt("font", f).apply();
@@ -246,7 +245,7 @@ public class SayuniKeyboardService extends InputMethodService {
         });
         top.addView(fontBtn);
 
-        Button fxBtn = key("✨", 0.55f, 40);
+        Button fxBtn = key("✨", 0.55f, 32);
         fxBtn.setOnClickListener(v -> {
             int e = (prefs().getInt("effect", 0) + 1) % 7;
             prefs().edit().putInt("effect", e).apply();
@@ -260,8 +259,7 @@ public class SayuniKeyboardService extends InputMethodService {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            Button s = key("", 1f, 38);
-            s.setTextSize(15);
+            Button s = key("", 1f, 30);
             s.setOnClickListener(v -> onBarTap(idx));
             barBtns.add(s);
             bar.addView(s);
@@ -275,38 +273,38 @@ public class SayuniKeyboardService extends InputMethodService {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
 
-        Button symBtn = key(symbolsMode ? "ABC" : "?123", 1.2f, 48);
+        Button symBtn = key(symbolsMode ? "ABC" : "?123", 1.2f, 42);
         symBtn.setOnClickListener(v -> {
             symbolsMode = !symbolsMode; emojiMode = false;
             setInputView(onCreateInputView());
         });
         bottom.addView(symBtn);
 
-        Button emojiBtn = key(emojiMode ? "ABC" : "😀", 0.9f, 48);
+        Button emojiBtn = key(emojiMode ? "ABC" : "😀", 0.9f, 42);
         emojiBtn.setOnClickListener(v -> {
             emojiMode = !emojiMode; symbolsMode = false;
             setInputView(onCreateInputView());
         });
         bottom.addView(emojiBtn);
 
-        Button clipBtn = key("📋", 0.9f, 48);
+        Button clipBtn = key("📋", 0.9f, 42);
         clipBtn.setOnClickListener(v -> pasteClipboard());
         clipBtn.setOnLongClickListener(v -> { showClipboardHistory(); return true; });
         bottom.addView(clipBtn);
 
-        Button comma = key(",", 0.7f, 48);
+        Button comma = key(",", 0.7f, 42);
         comma.setOnClickListener(v -> type(","));
         bottom.addView(comma);
 
-        Button space = key("Sayuni", 3.6f, 48);
+        Button space = key("Sayuni", 3.6f, 42);
         space.setOnClickListener(v -> { autocorrectAndLearn(); type(" "); });
         bottom.addView(space);
 
-        Button dot = key(".", 0.7f, 48);
+        Button dot = key(".", 0.7f, 42);
         dot.setOnClickListener(v -> type("."));
         bottom.addView(dot);
 
-        Button enter = key("⏎", 1.2f, 48);
+        Button enter = key("⏎", 1.2f, 42);
         enter.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) ic.sendKeyEvent(
@@ -327,13 +325,13 @@ public class SayuniKeyboardService extends InputMethodService {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER);
             if (r == 3) {
-                shiftBtn = key("⬆", 1.5f, 48);
+                shiftBtn = key("⬆", 1.5f, 42);
                 shiftBtn.setOnClickListener(v -> onShift());
                 row.addView(shiftBtn);
             }
             for (char c : rows[r].toCharArray()) {
                 String letter = String.valueOf(c);
-                Button b = key(letter, 1f, 48);
+                Button b = key(letter, 1f, 42);
                 letterBtns.add(b);
                 b.setOnClickListener(v -> {
                     InputConnection ic = getCurrentInputConnection();
@@ -359,7 +357,7 @@ public class SayuniKeyboardService extends InputMethodService {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER);
             if (r == 3) {
-                Button pageBtn = key(symbolsPage2 ? "1/2" : "2/2", 1.5f, 48);
+                Button pageBtn = key(symbolsPage2 ? "1/2" : "2/2", 1.5f, 42);
                 pageBtn.setOnClickListener(v -> {
                     symbolsPage2 = !symbolsPage2;
                     setInputView(onCreateInputView());
@@ -367,8 +365,7 @@ public class SayuniKeyboardService extends InputMethodService {
                 row.addView(pageBtn);
             }
             for (String sym : page[r]) {
-                Button b = key(sym, 1f, 48);
-                if (sym.length() > 1) b.setTextSize(13);
+                Button b = key(sym, 1f, 42);
                 b.setOnClickListener(v -> type(sym));
                 row.addView(b);
             }
@@ -382,14 +379,14 @@ public class SayuniKeyboardService extends InputMethodService {
         cats.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < emojiCats.length; i++) {
             final int cat = i;
-            Button b = key(emojiCats[i], 1f, 40);
+            Button b = key(emojiCats[i], 1f, 34);
             b.setOnClickListener(v -> {
                 emojiCat = cat;
                 setInputView(onCreateInputView());
             });
             cats.addView(b);
         }
-        Button del = key("⌫", 1f, 40);
+        Button del = key("⌫", 1f, 34);
         del.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) ic.deleteSurroundingText(2, 0);
@@ -404,8 +401,8 @@ public class SayuniKeyboardService extends InputMethodService {
             row.setOrientation(LinearLayout.HORIZONTAL);
             for (int j = i; j < Math.min(i + perRow, items.length); j++) {
                 String item = items[j];
-                Button b = key(item, 1f, 44);
-                b.setTextSize(emojiCat == 3 ? 13 : 20);
+                Button b = key(item, 1f, 38);
+                b.setTextSize(emojiCat == 3 ? 12 : 19);
                 b.setOnClickListener(v -> type(item));
                 row.addView(b);
             }
@@ -414,7 +411,7 @@ public class SayuniKeyboardService extends InputMethodService {
     }
 
     private Button deleteKey() {
-        Button del = key("⌫", 1.5f, 48);
+        Button del = key("⌫", 1.5f, 42);
         del.setOnClickListener(v -> {
             InputConnection ic = getCurrentInputConnection();
             if (ic != null) { ic.deleteSurroundingText(1, 0); updateSuggestions(); }
@@ -742,7 +739,7 @@ public class SayuniKeyboardService extends InputMethodService {
         }
         int alpha = prefs().getInt("wallPercent", 100) * 255 / 100;
         int w = getResources().getDisplayMetrics().widthPixels;
-        int h = dp(420);
+        int h = dp(300);
         Bitmap canvasBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(canvasBmp);
         c.drawColor(Color.parseColor("#0f172a"));
@@ -784,7 +781,8 @@ public class SayuniKeyboardService extends InputMethodService {
         Button b = new Button(this);
         b.setText(label);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(16);
+        b.setTextSize(label.length() > 3 ? 13 : 15);
+        b.setSingleLine(true);
         b.setAllCaps(false);
         b.setMinWidth(0); b.setMinimumWidth(0);
         b.setMinHeight(0); b.setMinimumHeight(0);
@@ -793,7 +791,7 @@ public class SayuniKeyboardService extends InputMethodService {
         b.setStateListAnimator(null);
         LinearLayout.LayoutParams p =
             new LinearLayout.LayoutParams(0, dp(heightDp), weight);
-        p.setMargins(dp(2), dp(2), dp(2), dp(2));
+        p.setMargins(dp(2), dp(1), dp(2), dp(1));
         b.setLayoutParams(p);
         b.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) showEffect(b);
@@ -866,11 +864,9 @@ public class SayuniKeyboardService extends InputMethodService {
             } catch (Exception ignored) {}
 
             boolean offline = false;
-            if (translated == null) {
-                if (from.equals("sw") || from.equals("en")) {
-                    translated = offlineTranslate(text, from);
-                    offline = true;
-                }
+            if (translated == null && (from.equals("sw") || from.equals("en"))) {
+                translated = offlineTranslate(text, from);
+                offline = true;
             }
             final String result = translated;
             final boolean wasOffline = offline;
