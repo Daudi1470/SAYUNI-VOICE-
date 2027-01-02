@@ -13,6 +13,44 @@ const LUGHA = [
   ["ig", "Igbo"], ["zu", "isiZulu"],
 ];
 
+// Badili sauti yoyote kuwa WAV ambayo Gemini inaikubali
+async function kuwaWav(blob) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const offline = new OfflineAudioContext(1, Math.ceil(buffer.duration * 16000), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = buffer;
+  source.connect(offline.destination);
+  source.start();
+  const rendered = await offline.startRendering();
+  const samples = rendered.getChannelData(0);
+
+  const out = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(out);
+  const andika = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  andika(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  andika(8, "WAVE");
+  andika(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  andika(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s * 32767, true);
+  }
+  await ctx.close();
+  return new Blob([out], { type: "audio/wav" });
+}
+
 export default function BadiliLughaPage() {
   const [to, setTo] = useState("en");
   const [plan, setPlan] = useState("kawaida");
@@ -31,7 +69,7 @@ export default function BadiliLughaPage() {
     chunksRef.current = [];
     rec.ondataavailable = (e) => chunksRef.current.push(e.data);
     rec.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+      const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
       setAudioBlob(blob);
       setAudioUrl(URL.createObjectURL(blob));
       stream.getTracks().forEach((t) => t.stop());
@@ -58,12 +96,16 @@ export default function BadiliLughaPage() {
     setError("");
     setResultUrl("");
     try {
+      const wav = await kuwaWav(audioBlob);
       const form = new FormData();
-      form.append("audio", audioBlob);
+      form.append("audio", wav, "sauti.wav");
       form.append("to", to);
       form.append("plan", plan);
       const res = await fetch("/api/dub", { method: "POST", body: form });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Imeshindwa, jaribu tena");
+      }
       const blob = await res.blob();
       setResultUrl(URL.createObjectURL(blob));
     } catch (e) {
