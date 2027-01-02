@@ -15,6 +15,7 @@ const LUGHA = [
 
 export default function BadiliLughaPage() {
   const [to, setTo] = useState("en");
+  const [plan, setPlan] = useState("kawaida");
   const [recording, setRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState("");
@@ -60,6 +61,7 @@ export default function BadiliLughaPage() {
       const form = new FormData();
       form.append("audio", audioBlob);
       form.append("to", to);
+      form.append("plan", plan);
       const res = await fetch("/api/dub", { method: "POST", body: form });
       if (!res.ok) throw new Error(await res.text());
       const blob = await res.blob();
@@ -72,6 +74,12 @@ export default function BadiliLughaPage() {
 
   const box = { width: "100%", padding: "15px", borderRadius: "12px", fontSize: "16px", boxSizing: "border-box" };
   const btn = { width: "100%", padding: "18px", borderRadius: "12px", fontSize: "18px", marginTop: "16px", color: "white", border: "none", display: "block", textDecoration: "none", boxSizing: "border-box", textAlign: "center" };
+  const planBtn = (active) => ({
+    flex: 1, padding: "14px", borderRadius: "12px", fontSize: "16px",
+    fontWeight: "bold", border: "none", cursor: "pointer",
+    background: active ? "#d4af37" : "#1e293b",
+    color: active ? "black" : "white",
+  });
 
   return (
     <main style={{ minHeight: "100vh", background: "#0f172a", color: "white", padding: "24px", fontFamily: "sans-serif" }}>
@@ -101,6 +109,21 @@ export default function BadiliLughaPage() {
         <select value={to} onChange={(e) => setTo(e.target.value)} style={box}>
           {LUGHA.map(([code, jina]) => <option key={code} value={code}>{jina}</option>)}
         </select>
+
+        <p style={{ marginTop: "20px", marginBottom: "6px" }}>Chagua kifurushi:</p>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button onClick={() => setPlan("kawaida")} style={planBtn(plan === "kawaida")}>
+            Kawaida
+          </button>
+          <button onClick={() => setPlan("premium")} style={planBtn(plan === "premium")}>
+            Premium ⭐
+          </button>
+        </div>
+        <p style={{ color: "#94a3b8", fontSize: "14px", marginTop: "8px" }}>
+          {plan === "kawaida"
+            ? "Kawaida: bei nafuu, sauti nzuri ya Gemini."
+            : "Premium: ubora mkubwa, sauti yako mwenyewe kwa ElevenLabs."}
+        </p>
 
         <button onClick={badili} disabled={loading || !audioBlob}
           style={{ ...btn, background: "#7c4dff", opacity: loading || !audioBlob ? 0.5 : 1 }}>
